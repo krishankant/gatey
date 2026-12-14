@@ -78,9 +78,9 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 00 | [Why a gateway](concepts/00-why-a-gateway.md) | — (two apps calling a model directly) | ready |
 | 01 | [A pass-through proxy](concepts/01-pass-through.md) | an OpenAI-compatible front door | ready |
 | 02 | [Provider adapters](concepts/02-adapters.md) | Ollama and Anthropic translators | ready |
-| 03 | [Streaming](concepts/03-streaming.md) | server-sent events, safe mid-stream failure | coming |
-| 04 | [Routing](concepts/04-routing.md) | weighted, cheapest and fastest choice | coming |
-| 05 | [Reliability](concepts/05-reliability.md) | timeouts, retries, circuit breaker, fallbacks | coming |
+| 03 | [Streaming](concepts/03-streaming.md) | server-sent events, safe mid-stream failure | ready |
+| 04 | [Routing](concepts/04-routing.md) | weighted, cheapest and fastest choice | ready |
+| 05 | [Reliability](concepts/05-reliability.md) | timeouts, retries, circuit breaker, fallbacks | ready |
 | 06 | Virtual keys | keys for apps; provider secrets only in the gateway | coming |
 | 07 | Rate limits and quotas | token buckets per key | coming |
 | 08 | Cost and budgets | price table, spend per key and team | coming |
