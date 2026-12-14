@@ -9,6 +9,8 @@ models:
     deployments: [{provider: fake, model: echo}]
   gatey-slow:
     deployments: [{provider: fake, model: slow}]
+  gatey-cut:
+    deployments: [{provider: fake, model: stream_cut}]
   gatey-broken:
     deployments: [{provider: fake, model: error500}]
   gatey-small:

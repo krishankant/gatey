@@ -98,6 +98,8 @@ class Dispatcher:
                     breaker.record_failure()
                     if breaker.state == "open" and not was_open:
                         log.warning("circuit open: %s (after %d failures; cool-down %ss)", dep.key, breaker.failures, r.breaker_cooldown_s)
+                    if breaker.state == "open":
+                        break  # this failure opened the circuit: don't wait to retry something we just declared broken
                     if attempt == r.max_retries or (err.retry_after or 0) > r.backoff_cap_s:
                         break  # out of retries, or told to wait longer than we're willing to
                     delay = max(backoff_delay(attempt, r.backoff_base_s, r.backoff_cap_s, self.rng), err.retry_after or 0)

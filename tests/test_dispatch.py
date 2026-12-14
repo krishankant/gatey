@@ -195,3 +195,16 @@ async def test_logs_retry_breaker_and_fallback(caplog):
     assert "retry s/x" in text
     assert "circuit open: s/x" in text
     assert "fallback: m -> f" in text
+
+
+async def test_no_backoff_sleep_once_breaker_opens():
+    cfg = config(
+        {"m": {"deployments": [{"provider": "s", "model": "x"}], "fallbacks": ["f"]}, "f": {"deployments": [{"provider": "t", "model": "y"}]}},
+        max_retries=2,
+        breaker_threshold=1,
+    )
+    s = ScriptedProvider([e500()])
+    d, rec = dispatcher(cfg, {"s": s, "t": ScriptedProvider([ok("fb")])})
+    resp, dep, attempts = await d.complete(req("hi", model="m"))
+    assert resp.content == "fb" and attempts == 2
+    assert rec.sleeps == []  # the breaker opened on the first failure: waiting to retry it is pointless
