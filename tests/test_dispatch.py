@@ -184,3 +184,14 @@ def test_app_headers():
     r = client.post("/v1/chat/completions", json={"model": "gatey-echo", "messages": [{"role": "user", "content": "hi"}]})
     assert r.headers["x-gatey-deployment"] == "fake/echo"
     assert r.headers["x-gatey-attempts"] == "1"
+
+
+async def test_logs_retry_breaker_and_fallback(caplog):
+    caplog.set_level("INFO", logger="gatey")
+    cfg = config({"m": {"deployments": [{"provider": "s", "model": "x"}], "fallbacks": ["f"]}, "f": {"deployments": [{"provider": "t", "model": "y"}]}}, max_retries=1, breaker_threshold=2)
+    d, _ = dispatcher(cfg, {"s": ScriptedProvider([e500(), e500()]), "t": ScriptedProvider([ok()])})
+    await d.complete(req("hi", model="m"))
+    text = caplog.text
+    assert "retry s/x" in text
+    assert "circuit open: s/x" in text
+    assert "fallback: m -> f" in text

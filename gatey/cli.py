@@ -13,7 +13,11 @@ def main(argv: list[str] | None = None) -> None:
     serve.add_argument("--port", type=int, default=4100)
     args = parser.parse_args(argv)
 
+    import logging
+
     import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     from gatey.app import create_app
     from gatey.config import build_providers, load_config

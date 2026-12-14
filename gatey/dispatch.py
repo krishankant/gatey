@@ -8,6 +8,7 @@ for failures worth retrying, behind its own circuit breaker.
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import time
 from typing import AsyncIterator, Awaitable, Callable, TypeVar
@@ -21,6 +22,7 @@ from gatey.streaming import primed
 from gatey.types import ChatRequest, ChatResponse, StreamChunk
 
 T = TypeVar("T")
+log = logging.getLogger("gatey.dispatch")
 
 
 class Dispatcher:
@@ -65,6 +67,8 @@ class Dispatcher:
         attempts = 0
         last: ProviderError | None = None
         for a in self.chain(alias):
+            if a != alias:
+                log.info("fallback: %s -> %s", alias, a)
             for dep in self.router.ordered(a):
                 provider = self.providers.get(dep.provider)
                 if provider is None:
@@ -90,10 +94,15 @@ class Dispatcher:
                     last = err
                     if not err.retryable:
                         break  # the request's fault, not the deployment's: no retry, no breaker strike
+                    was_open = breaker.state == "open"
                     breaker.record_failure()
+                    if breaker.state == "open" and not was_open:
+                        log.warning("circuit open: %s (after %d failures; cool-down %ss)", dep.key, breaker.failures, r.breaker_cooldown_s)
                     if attempt == r.max_retries or (err.retry_after or 0) > r.backoff_cap_s:
                         break  # out of retries, or told to wait longer than we're willing to
-                    await self.sleep(max(backoff_delay(attempt, r.backoff_base_s, r.backoff_cap_s, self.rng), err.retry_after or 0))
+                    delay = max(backoff_delay(attempt, r.backoff_base_s, r.backoff_cap_s, self.rng), err.retry_after or 0)
+                    log.info("retry %s in %.2fs after %s: %s", dep.key, delay, err.status, err.message)
+                    await self.sleep(delay)
         if attempts == 0 and not isinstance(last, ProviderUnavailable):
             raise ProviderUnavailable(f"all deployments for {alias} are unavailable (circuit open)")
         assert last is not None
