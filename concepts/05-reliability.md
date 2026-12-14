@@ -119,11 +119,14 @@ On average the wait is half the ceiling. `tests/test_reliability.py::test_backof
 
 In plain words: closed means yes. Open means no, until the cool-down has passed. Then exactly one caller gets a yes (the trial call), and everyone else still gets a no until that trial reports success (close) or failure (open again, and restart the cool-down).
 
+There is a third ending that's easy to forget: the trial call ends with **no verdict**. The request itself was bad (a 400), or the client disconnected and the call was cancelled. If nothing releases the trial slot then, `_trial_in_flight` stays `True` forever and the deployment is locked out for good, even after it recovers. gatey's first version had exactly that bug; the review before this chapter shipped found it. The breaker's `release()` method frees the slot, and `tests/test_dispatch.py` has a test for each case.
+
 ### The loop that ties it together
 
 ```python title="gatey/dispatch.py"
                     last = err
                     if not err.retryable:
+                        breaker.release()
                         break  # the request's fault, not the deployment's: no retry, no breaker strike
                     was_open = breaker.state == "open"
                     breaker.record_failure()
@@ -142,7 +145,7 @@ In plain words, after a failed call:
 
 | Check | If true |
 | --- | --- |
-| not retryable (a 4xx) | stop trying this deployment; no strike against it |
+| not retryable (a 4xx) | stop trying this deployment; no strike against it. `release()` frees the half-open trial slot if this was the trial, because a 4xx says nothing either way about whether the deployment has recovered |
 | this failure opened the breaker | log it, and stop: retrying something just declared broken is pointless |
 | out of retries, or `Retry-After` is longer than our cap | stop; the next deployment or fallback is better than waiting a minute |
 | otherwise | wait the longer of the jittered backoff and `Retry-After`, then try again |

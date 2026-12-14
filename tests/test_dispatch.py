@@ -208,3 +208,57 @@ async def test_no_backoff_sleep_once_breaker_opens():
     resp, dep, attempts = await d.complete(req("hi", model="m"))
     assert resp.content == "fb" and attempts == 2
     assert rec.sleeps == []  # the breaker opened on the first failure: waiting to retry it is pointless
+
+
+class MutableClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def _trial_setup(trial_outcome):
+    clock = MutableClock()
+    cfg = config(ONE, max_retries=0, breaker_threshold=1, breaker_cooldown_s=10)
+    s = ScriptedProvider([e500(), trial_outcome, ok("later")])
+    d, _ = dispatcher(cfg, {"s": s}, clock=clock)
+    return d, s, clock
+
+
+async def test_half_open_trial_with_4xx_does_not_lock_deployment_out():
+    d, s, clock = _trial_setup(ProviderError(400, "bad request", retryable=False))
+    with pytest.raises(ProviderError):
+        await d.complete(req("hi", model="m"))  # opens the breaker
+    clock.t = 10
+    with pytest.raises(ProviderError) as e:
+        await d.complete(req("hi", model="m"))  # trial call: the deployment answered (with a 400)
+    assert e.value.status == 400
+    resp, _, _ = await d.complete(req("hi", model="m"))  # must not be "circuit open" forever
+    assert resp.content == "later"
+
+
+async def test_cancelled_half_open_trial_releases_the_trial():
+    import asyncio
+
+    class Hanging(ScriptedProvider):
+        async def complete(self, req, model):
+            out = self._next(model)
+            if out == "hang":
+                await asyncio.Event().wait()
+            return out
+
+    clock = MutableClock()
+    cfg = config(ONE, max_retries=0, breaker_threshold=1, breaker_cooldown_s=10)
+    s = Hanging([e500(), "hang", ok("later")])
+    d, _ = dispatcher(cfg, {"s": s}, clock=clock)
+    with pytest.raises(ProviderError):
+        await d.complete(req("hi", model="m"))
+    clock.t = 10
+    task = asyncio.create_task(d.complete(req("hi", model="m")))
+    await asyncio.sleep(0.01)
+    task.cancel()  # the client went away during the trial call
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    resp, _, _ = await d.complete(req("hi", model="m"))
+    assert resp.content == "later"

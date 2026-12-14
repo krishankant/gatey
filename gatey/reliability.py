@@ -49,6 +49,13 @@ class CircuitBreaker:
         self._trial_in_flight = True
         return True
 
+    def release(self) -> None:
+        """A call ended without a verdict on the deployment's health (a 4xx, or the caller gave up).
+
+        If it was the half-open trial, free the trial slot so the next caller can make one.
+        """
+        self._trial_in_flight = False
+
     def record_success(self) -> None:
         self.failures = 0
         self.opened_at = None

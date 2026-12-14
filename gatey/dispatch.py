@@ -83,6 +83,9 @@ class Dispatcher:
                     started = self.clock()
                     try:
                         result = await asyncio.wait_for(call(provider, dep), r.timeout_s)
+                    except asyncio.CancelledError:
+                        breaker.release()  # the client went away mid-call: no verdict on the deployment
+                        raise
                     except asyncio.TimeoutError:
                         err: ProviderError = ProviderTimeout()
                     except ProviderError as e:
@@ -93,6 +96,7 @@ class Dispatcher:
                         return result, dep, attempts
                     last = err
                     if not err.retryable:
+                        breaker.release()
                         break  # the request's fault, not the deployment's: no retry, no breaker strike
                     was_open = breaker.state == "open"
                     breaker.record_failure()

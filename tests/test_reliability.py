@@ -56,3 +56,14 @@ def test_breaker_half_open_failure_reopens():
     assert not b.allow()
     clock.t = 20
     assert b.allow()
+
+
+def test_release_frees_half_open_trial():
+    clock = Clock()
+    b = CircuitBreaker(threshold=1, cooldown_s=10, clock=clock)
+    b.record_failure()
+    clock.t = 10
+    assert b.allow() and not b.allow()
+    b.release()
+    assert b.state == "open"
+    assert b.allow()  # a new trial is allowed
