@@ -1,0 +1,17 @@
+# gatey's config: which providers exist, and which model names (aliases) clients may ask for.
+providers:
+  fake: {type: fake}
+  ollama: {type: ollama, base_url: "http://localhost:11434"}
+  anthropic: {type: anthropic, api_key_env: ANTHROPIC_API_KEY}
+
+models:
+  gatey-echo:
+    deployments: [{provider: fake, model: echo}]
+  gatey-slow:
+    deployments: [{provider: fake, model: slow}]
+  gatey-broken:
+    deployments: [{provider: fake, model: error500}]
+  gatey-small:
+    deployments: [{provider: ollama, model: "llama3.2:3b"}]
+  gatey-claude:
+    deployments: [{provider: anthropic, model: claude-haiku-4-5}]
