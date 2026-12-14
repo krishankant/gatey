@@ -24,6 +24,7 @@ class ChatRequest(BaseModel):
     stream: bool = False
     temperature: float | None = None
     max_tokens: int | None = None
+    stream_options: dict | None = None
 
 
 class Usage(BaseModel):

@@ -7,11 +7,12 @@ import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from gatey.config import Config
 from gatey.errors import GatewayHTTPError, ProviderError
 from gatey.providers.base import Provider
+from gatey.streaming import primed, sse_events
 from gatey.types import ChatRequest, to_openai
 
 
@@ -63,7 +64,13 @@ def create_app(config: Config, providers: dict[str, Provider]) -> FastAPI:
         if provider is None:
             env = config.providers[dep.provider].key_env
             raise GatewayHTTPError(503, f"provider '{dep.provider}' is not configured: set {env}", "api_error")
+        response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
+        if req.stream:
+            chunks = await primed(provider.stream(req, dep.model))
+            include_usage = bool((req.stream_options or {}).get("include_usage"))
+            events = sse_events(chunks, alias=req.model, response_id=response_id, created=created, include_usage=include_usage)
+            return StreamingResponse(events, media_type="text/event-stream")
         resp = await provider.complete(req, dep.model)
-        return to_openai(resp, alias=req.model, response_id=f"chatcmpl-{uuid.uuid4().hex[:24]}", created=int(time.time()))
+        return to_openai(resp, alias=req.model, response_id=response_id, created=created)
 
     return app
