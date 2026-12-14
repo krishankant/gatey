@@ -11,8 +11,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from gatey.config import Config
 from gatey.errors import GatewayHTTPError, ProviderError
+from gatey.dispatch import Dispatcher
 from gatey.providers.base import Provider
-from gatey.streaming import primed, sse_events
+from gatey.router import Router
+from gatey.streaming import sse_events
 from gatey.types import ChatRequest, to_openai
 
 
@@ -26,8 +28,14 @@ def from_provider_error(e: ProviderError) -> JSONResponse:
     return error_response(GatewayHTTPError(e.status, e.message, kind), headers)
 
 
-def create_app(config: Config, providers: dict[str, Provider]) -> FastAPI:
+def trace_headers(deployment: str, attempts: int) -> dict[str, str]:
+    """Tell the client which deployment answered and how many tries it took."""
+    return {"x-gatey-deployment": deployment, "x-gatey-attempts": str(attempts)}
+
+
+def create_app(config: Config, providers: dict[str, Provider], dispatcher: Dispatcher | None = None) -> FastAPI:
     app = FastAPI(title="gatey")
+    dispatcher = dispatcher or Dispatcher(config, providers, Router(config))
 
     @app.exception_handler(RequestValidationError)
     async def bad_request(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -59,18 +67,14 @@ def create_app(config: Config, providers: dict[str, Provider]) -> FastAPI:
         if alias is None:
             known = ", ".join(sorted(config.models))
             raise GatewayHTTPError(404, f"unknown model '{req.model}'. Available: {known}", "invalid_request_error", "model_not_found")
-        dep = alias.deployments[0]
-        provider = providers.get(dep.provider)
-        if provider is None:
-            env = config.providers[dep.provider].key_env
-            raise GatewayHTTPError(503, f"provider '{dep.provider}' is not configured: set {env}", "api_error")
         response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
         if req.stream:
-            chunks = await primed(provider.stream(req, dep.model))
+            chunks, dep, attempts = await dispatcher.open_stream(req)
             include_usage = bool((req.stream_options or {}).get("include_usage"))
             events = sse_events(chunks, alias=req.model, response_id=response_id, created=created, include_usage=include_usage)
-            return StreamingResponse(events, media_type="text/event-stream")
-        resp = await provider.complete(req, dep.model)
-        return to_openai(resp, alias=req.model, response_id=response_id, created=created)
+            return StreamingResponse(events, media_type="text/event-stream", headers=trace_headers(dep.key, attempts))
+        resp, dep, attempts = await dispatcher.complete(req)
+        body = to_openai(resp, alias=req.model, response_id=response_id, created=created)
+        return JSONResponse(body, headers=trace_headers(dep.key, attempts))
 
     return app
