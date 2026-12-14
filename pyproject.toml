@@ -1,0 +1,32 @@
+[project]
+name = "gatey"
+version = "0.1.0"
+description = "gatey: the lab gateway for the gatey course on LLM gateways"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
+    "httpx>=0.29",
+    "pydantic>=2.12",
+    "pyyaml>=6",
+    "openai>=3.65",
+]
+
+[project.scripts]
+gatey = "gatey.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "anyio>=4.12"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["gatey"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: needs a running Ollama"]
+addopts = "-m 'not live'"

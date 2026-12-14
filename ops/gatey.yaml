@@ -1,0 +1,36 @@
+# gatey's config: which providers exist, and which model names (aliases) clients may ask for.
+providers:
+  fake: {type: fake}
+  ollama: {type: ollama, base_url: "http://localhost:11434"}
+  anthropic: {type: anthropic, api_key_env: ANTHROPIC_API_KEY}
+
+models:
+  gatey-echo:
+    deployments: [{provider: fake, model: echo}]
+  gatey-slow:
+    deployments: [{provider: fake, model: slow}]
+  gatey-cut:
+    deployments: [{provider: fake, model: stream_cut}]
+  gatey-broken:
+    deployments: [{provider: fake, model: error500}]
+  gatey-small:
+    deployments: [{provider: ollama, model: "llama3.2:3b"}]
+    fallbacks: [gatey-echo]
+  gatey-primary-broken:
+    deployments: [{provider: fake, model: error500}]
+    fallbacks: [gatey-small]
+  gatey-claude:
+    deployments: [{provider: anthropic, model: claude-opus-5-5}]
+  gatey-fast:
+    strategy: weighted
+    deployments:
+      - {provider: ollama, model: "llama3.2:3b", weight: 3}
+      - {provider: ollama, model: "qwen3.5:4b", weight: 1}
+
+reliability:
+  timeout_s: 30
+  max_retries: 2
+  backoff_base_s: 0.5
+  backoff_cap_s: 8
+  breaker_threshold: 3
+  breaker_cooldown_s: 30
