@@ -61,3 +61,12 @@ def test_missing_key_provider_left_out(tmp_path):
 def test_repo_config_loads():
     cfg = load_config("ops/gatey.yaml")
     assert "gatey-echo" in cfg.models
+
+
+def test_anthropic_without_key_env_uses_default_name(tmp_path):
+    p = tmp_path / "g.yaml"
+    p.write_text("providers:\n  claude: {type: anthropic}\nmodels:\n  a:\n    deployments: [{provider: claude, model: m}]\n")
+    cfg = load_config(p)
+    assert cfg.providers["claude"].key_env == "ANTHROPIC_API_KEY"
+    assert "claude" not in build_providers(cfg, env={})
+    assert "claude" in build_providers(cfg, env={"ANTHROPIC_API_KEY": "k"})

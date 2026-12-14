@@ -61,7 +61,7 @@ def create_app(config: Config, providers: dict[str, Provider]) -> FastAPI:
         dep = alias.deployments[0]
         provider = providers.get(dep.provider)
         if provider is None:
-            env = config.providers[dep.provider].api_key_env
+            env = config.providers[dep.provider].key_env
             raise GatewayHTTPError(503, f"provider '{dep.provider}' is not configured: set {env}", "api_error")
         resp = await provider.complete(req, dep.model)
         return to_openai(resp, alias=req.model, response_id=f"chatcmpl-{uuid.uuid4().hex[:24]}", created=int(time.time()))

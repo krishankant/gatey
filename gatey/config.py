@@ -22,6 +22,11 @@ class ProviderConfig(BaseModel):
     base_url: str | None = None
     api_key_env: str | None = None
 
+    @property
+    def key_env(self) -> str | None:
+        """The environment variable holding this provider's key, if it needs one."""
+        return self.api_key_env or ("ANTHROPIC_API_KEY" if self.type == "anthropic" else None)
+
 
 class Deployment(BaseModel):
     provider: str
@@ -90,12 +95,18 @@ def load_config(path: str | Path) -> Config:
 
 def build_providers(config: Config, env: Mapping[str, str] = os.environ) -> dict[str, Provider]:
     """One adapter per configured provider. A provider whose API key is not set is left out."""
+    from gatey.providers.anthropic import AnthropicProvider
     from gatey.providers.fake import FakeProvider
+    from gatey.providers.ollama import OllamaProvider
 
     out: dict[str, Provider] = {}
     for name, pc in config.providers.items():
-        if pc.api_key_env and not env.get(pc.api_key_env):
+        if pc.key_env and not env.get(pc.key_env):
             continue
         if pc.type == "fake":
             out[name] = FakeProvider(name=name)
+        elif pc.type == "ollama":
+            out[name] = OllamaProvider(base_url=pc.base_url or "http://localhost:11434", name=name)
+        elif pc.type == "anthropic":
+            out[name] = AnthropicProvider(api_key=env[pc.key_env], base_url=pc.base_url or "https://api.anthropic.com", name=name)
     return out

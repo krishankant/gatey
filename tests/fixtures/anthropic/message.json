@@ -1,0 +1,15 @@
+{
+  "_source": "Shape from the example response at https://platform.claude.com/docs/en/api/messages.md (fetched 2026-12-14), trimmed to the fields gatey reads. The leading thinking block is added by us: on Claude Opus 5.5 thinking is always on, so real responses carry one before the text.",
+  "id": "msg_013Zva2CMHLNnXjNJJKqJ2EF",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-opus-5-5",
+  "content": [
+    {"type": "thinking", "thinking": "", "signature": "EqQBCgIYAhIM"},
+    {"type": "text", "text": "Hi! My name is Claude.", "citations": null}
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": {"input_tokens": 2095, "output_tokens": 503, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+}
