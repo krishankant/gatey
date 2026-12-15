@@ -2,7 +2,7 @@
 
 A course on **LLM gateways**: the one front door every model call goes through. You build your own gateway from scratch, one capability per chapter, then compare it with LiteLLM.
 
-**Start here: [the course plan](COURSE_PLAN.md).**
+**Start here: [the course plan](COURSE_PLAN.md).** Or read the whole course as a website: <https://krishankant.github.io/gatey/>
 
 ```bash
 uv sync
