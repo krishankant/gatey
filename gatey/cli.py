@@ -58,15 +58,12 @@ def _serve(args) -> None:
 
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-
+    from gatey import logfilter
     from gatey.app import create_app
     from gatey.config import build_providers, load_config
-
     from gatey.store import open_store
 
-    from gatey import logfilter
-
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = load_config(args.config)
     admin_token = os.environ.get("GATEY_ADMIN_TOKEN") or None
     provider_secrets = [os.environ.get(p.key_env, "") for p in config.providers.values() if p.key_env]
