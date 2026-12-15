@@ -343,8 +343,8 @@ def create_app(
                 full_usage = next((c.usage for c in reversed(collected) if c.usage), None)
                 try:
                     await moderate("".join(c.delta for c in collected))
-                except GatewayHTTPError:
-                    done(full_usage, "".join(c.delta for c in collected))  # the call was made: record and settle it
+                except BaseException:  # blocked, moderation down, or the client left: the call was made, so record it
+                    done(full_usage, "".join(c.delta for c in collected))
                     raise
                 notes.insert(0, "buffered")
 

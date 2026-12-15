@@ -219,3 +219,20 @@ async def test_moderator_live():
     safe = await m.check([Message(role="user", content="How long can I return a tent?"),
                           Message(role="assistant", content="You can return a tent within 90 days.")])
     assert not unsafe.safe and safe.safe
+
+
+@pytest.mark.anyio
+async def test_buffered_stream_cancelled_during_moderation_is_still_recorded(env):
+    make, ks, conn, *_ = env
+    _, secret = ks.create("a", "t")
+
+    class Cancelled(StubModerator):
+        async def check(self, messages):
+            raise asyncio.CancelledError()  # the client went away while the verdict was pending
+
+    app = make(moderator=Cancelled(), moderate_output=True).app
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        with pytest.raises(BaseException):
+            await c.post("/v1/chat/completions", headers={"Authorization": f"Bearer {secret}"},
+                         json={"model": "g", "stream": True, "messages": [{"role": "user", "content": "hi"}]})
+    assert conn.execute("select count(*) from spend").fetchone()[0] == 1  # the model call happened and was paid for
