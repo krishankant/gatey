@@ -54,6 +54,7 @@ auth:
 # Chapter 07: per-key requests and tokens per minute (a key's own --rpm/--tpm, else these defaults; none = unlimited).
 limits:
   enabled: true
+  max_body_bytes: 1000000  # chapter 12: bigger request bodies get 413 before anything parses them
 
 # Chapter 08: daily budgets in USD per UTC day. A key's own --budget applies too.
 budgets:

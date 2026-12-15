@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 
@@ -63,9 +64,15 @@ def _serve(args) -> None:
 
     from gatey.store import open_store
 
+    from gatey import logfilter
+
     config = load_config(args.config)
+    admin_token = os.environ.get("GATEY_ADMIN_TOKEN") or None
+    provider_secrets = [os.environ.get(p.key_env, "") for p in config.providers.values() if p.key_env]
+    logfilter.install([*provider_secrets, admin_token or ""])  # before anything can log a secret
     store = open_store(config.state_path)
-    uvicorn.run(create_app(config, build_providers(config), store=store), host="127.0.0.1", port=args.port)
+    app = create_app(config, build_providers(config), store=store, admin_token=admin_token)
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_config=None)
 
 
 def main(argv: list[str] | None = None) -> None:

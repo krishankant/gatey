@@ -92,6 +92,7 @@ class Limits(BaseModel):
     enabled: bool = False
     default_rpm: int | None = Field(default=None, gt=0)  # None = no limit; 0 is refused, not "unlimited"
     default_tpm: int | None = Field(default=None, gt=0)
+    max_body_bytes: int | None = Field(default=None, gt=0)  # larger request bodies get 413; None = no cap
 
 
 class Config(BaseModel):

@@ -12,6 +12,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from gatey.auth import authenticate
+from gatey.admin import admin_router
+from gatey.bodylimit import BodyLimitMiddleware
 from gatey.cache import ExactCache, SemanticCache
 from gatey.embed import Embedder, FastEmbedder
 from gatey.config import Config
@@ -54,6 +56,7 @@ def create_app(
     store: sqlite3.Connection | None = None,
     embedder: Embedder | None = None,
     moderator: Moderator | None = None,
+    admin_token: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="gatey")
     dispatcher = dispatcher or Dispatcher(config, providers, Router(config))
@@ -69,6 +72,10 @@ def create_app(
     if any(a.cache for a in config.models.values()) and store is None:
         raise ConfigError("a model alias has a cache, but no state store was given")
     exact_cache = ExactCache(store) if store is not None else None
+    if admin_token and store is None:
+        raise ConfigError("GATEY_ADMIN_TOKEN is set, but no state store was given")
+    if config.limits.max_body_bytes:
+        app.add_middleware(BodyLimitMiddleware, max_bytes=config.limits.max_body_bytes)
     telemetry = Telemetry(config, dispatcher.breakers) if config.observability.enabled else None
     if telemetry is not None:
         dispatcher.on_attempt = telemetry.on_attempt
@@ -98,6 +105,9 @@ def create_app(
     async def provider_error(_: Request, exc: ProviderError) -> JSONResponse:
         current().error_code = f"provider_{exc.status}"
         return from_provider_error(exc)
+
+    if admin_token:
+        app.include_router(admin_router(keys, ledger, admin_token))
 
     if telemetry is not None:
 
