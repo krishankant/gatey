@@ -30,6 +30,22 @@ def _keys(args) -> None:
         print(f"revoked {args.key_id}" if ks.revoke(args.key_id) else f"no active key {args.key_id}")
 
 
+def _spend(args) -> None:
+    from datetime import datetime, timezone
+
+    from gatey.config import load_config
+    from gatey.spend import Ledger
+    from gatey.store import open_store
+
+    day = args.day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    rows = Ledger(open_store(load_config(args.config).state_path)).report(args.by, day)
+    print(f"spend on {day} (UTC), by {args.by}")
+    print(f"{args.by:24} {'prompt tok':>11} {'compl. tok':>11} {'cost USD':>12}")
+    for group, p, c, cost in rows:
+        print(f"{group:24} {p:>11} {c:>11} {cost:>12.6f}")
+    print(f"{'total':24} {sum(r[1] for r in rows):>11} {sum(r[2] for r in rows):>11} {sum(r[3] for r in rows):>12.6f}")
+
+
 def _serve(args) -> None:
     import logging
 
@@ -70,8 +86,10 @@ def main(argv: list[str] | None = None) -> None:
     for p in (create, keys_sub.choices["list"], revoke):
         p.add_argument("--config", default="ops/gatey.yaml")
 
+    spend = sub.add_parser("spend", help="report spend for one UTC day")
+    spend.add_argument("--by", choices=["key", "team", "alias", "deployment"], default="team")
+    spend.add_argument("--day", help="YYYY-MM-DD (default: today, UTC)")
+    spend.add_argument("--config", default="ops/gatey.yaml")
+
     args = parser.parse_args(argv)
-    if args.cmd == "serve":
-        _serve(args)
-    else:
-        _keys(args)
+    {"serve": _serve, "keys": _keys, "spend": _spend}[args.cmd](args)

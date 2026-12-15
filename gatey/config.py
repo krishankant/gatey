@@ -59,6 +59,11 @@ class Auth(BaseModel):
     required: bool = False
 
 
+class Budgets(BaseModel):
+    enabled: bool = False
+    teams: dict[str, float] = {}  # USD per UTC day
+
+
 class Limits(BaseModel):
     enabled: bool = False
     default_rpm: int | None = None
@@ -72,6 +77,7 @@ class Config(BaseModel):
     state_path: str = "var/gatey.db"
     auth: Auth = Auth()
     limits: Limits = Limits()
+    budgets: Budgets = Budgets()
 
 
 def validate(cfg: Config) -> Config:

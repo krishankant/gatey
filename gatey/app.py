@@ -15,7 +15,9 @@ from gatey.config import Config
 from gatey.dispatch import Dispatcher
 from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
 from gatey.keys import ANONYMOUS, KeyStore, VirtualKey
-from gatey.limits import RateLimiter, estimate_sent, estimate_tokens, settled
+from gatey.limits import RateLimiter, estimate_sent, estimate_tokens, input_tokens, settled
+from gatey.spend import Ledger, check_budget, cost_usd
+from gatey.types import Usage
 from gatey.providers.base import Provider
 from gatey.router import Router
 from gatey.streaming import sse_events
@@ -50,7 +52,10 @@ def create_app(
     if config.limits.enabled and store is None:
         raise ConfigError("limits.enabled is set, but no state store was given")
     keys = KeyStore(store) if store is not None else None
+    if config.budgets.enabled and store is None:
+        raise ConfigError("budgets.enabled is set, but no state store was given")
     limiter = RateLimiter(store, config) if config.limits.enabled else None
+    ledger = Ledger(store) if store is not None else None
 
     def caller(request: Request) -> VirtualKey:
         """Every /v1 route depends on this: the key making the call (anonymous when auth is off)."""
@@ -93,13 +98,25 @@ def create_app(
         response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
         res = limiter.acquire(key, estimate_tokens(req)) if limiter else None
         limit_headers = res.headers() if res else {}
+        if ledger is not None:
+            try:
+                check_budget(ledger, key, config.budgets)
+            except BaseException:
+                if limiter:
+                    limiter.settle(res, None)  # the call never happens: give the tokens back
+                raise
         if req.stream:
             # settles the reservation if no stream opens; once it does, sse_events' on_done settles it
             chunks, dep, attempts = await settled(limiter, res, dispatcher.open_stream(req), on_success=False)
 
-            def done(usage, text: str) -> None:
+            def done(usage: Usage | None, text: str) -> None:
+                estimated = usage is None
+                if estimated:  # cut, or the client left: estimate what was used rather than record nothing
+                    usage = Usage(prompt_tokens=input_tokens(req), completion_tokens=estimate_sent(req, text) - input_tokens(req))
                 if limiter:
-                    limiter.settle(res, usage.total_tokens if usage else estimate_sent(req, text))
+                    limiter.settle(res, usage.total_tokens)
+                if ledger is not None:
+                    ledger.record(key, req.model, dep.key, usage, cost_usd(dep, usage), estimated=estimated)
 
             include_usage = bool((req.stream_options or {}).get("include_usage"))
             events = sse_events(
@@ -108,7 +125,11 @@ def create_app(
             headers = {**trace_headers(dep.key, attempts), **limit_headers}
             return StreamingResponse(events, media_type="text/event-stream", headers=headers)
         resp, dep, attempts = await settled(limiter, res, dispatcher.complete(req))
+        cost = cost_usd(dep, resp.usage)
+        if ledger is not None:
+            ledger.record(key, req.model, dep.key, resp.usage, cost)
         body = to_openai(resp, alias=req.model, response_id=response_id, created=created)
-        return JSONResponse(body, headers={**trace_headers(dep.key, attempts), **limit_headers})
+        headers = {**trace_headers(dep.key, attempts), **limit_headers, "x-gatey-cost-usd": f"{cost:.6f}"}
+        return JSONResponse(body, headers=headers)
 
     return app
