@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import sqlite3
 import time
 import uuid
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from gatey.auth import authenticate
 from gatey.config import Config
-from gatey.errors import GatewayHTTPError, ProviderError
 from gatey.dispatch import Dispatcher
+from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
+from gatey.keys import ANONYMOUS, KeyStore, VirtualKey
 from gatey.providers.base import Provider
 from gatey.router import Router
 from gatey.streaming import sse_events
@@ -33,9 +36,23 @@ def trace_headers(deployment: str, attempts: int) -> dict[str, str]:
     return {"x-gatey-deployment": deployment, "x-gatey-attempts": str(attempts)}
 
 
-def create_app(config: Config, providers: dict[str, Provider], dispatcher: Dispatcher | None = None) -> FastAPI:
+def create_app(
+    config: Config,
+    providers: dict[str, Provider],
+    dispatcher: Dispatcher | None = None,
+    store: sqlite3.Connection | None = None,
+) -> FastAPI:
     app = FastAPI(title="gatey")
     dispatcher = dispatcher or Dispatcher(config, providers, Router(config))
+    if config.auth.required and store is None:
+        raise ConfigError("auth.required is set, but no state store was given")
+    keys = KeyStore(store) if store is not None else None
+
+    def caller(request: Request) -> VirtualKey:
+        """Every /v1 route depends on this: the key making the call (anonymous when auth is off)."""
+        if not config.auth.required:
+            return ANONYMOUS
+        return authenticate(request.headers.get("authorization"), keys)
 
     @app.exception_handler(RequestValidationError)
     async def bad_request(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -57,16 +74,18 @@ def create_app(config: Config, providers: dict[str, Provider], dispatcher: Dispa
         return {"status": "ok"}
 
     @app.get("/v1/models")
-    async def models() -> dict:
-        data = [{"id": a, "object": "model", "owned_by": "gatey"} for a in sorted(config.models)]
+    async def models(key: VirtualKey = Depends(caller)) -> dict:
+        data = [{"id": a, "object": "model", "owned_by": "gatey"} for a in sorted(config.models) if key.allows(a)]
         return {"object": "list", "data": data}
 
     @app.post("/v1/chat/completions")
-    async def chat(req: ChatRequest):
+    async def chat(req: ChatRequest, key: VirtualKey = Depends(caller)):
         alias = config.models.get(req.model)
-        if alias is None:
-            known = ", ".join(sorted(config.models))
-            raise GatewayHTTPError(404, f"unknown model '{req.model}'. Available: {known}", "invalid_request_error", "model_not_found")
+        if alias is None or not key.allows(req.model):
+            known = ", ".join(a for a in sorted(config.models) if key.allows(a))
+            if alias is None:
+                raise GatewayHTTPError(404, f"unknown model '{req.model}'. Available: {known}", "invalid_request_error", "model_not_found")
+            raise GatewayHTTPError(403, f"this key may not use '{req.model}'. Allowed: {known}", "permission_error", "model_not_allowed")
         response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
         if req.stream:
             chunks, dep, attempts = await dispatcher.open_stream(req)

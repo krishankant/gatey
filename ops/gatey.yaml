@@ -34,3 +34,8 @@ reliability:
   backoff_cap_s: 8
   breaker_threshold: 3
   breaker_cooldown_s: 30
+
+# Chapter 06: every /v1 request needs a gatey key (create one with `gatey keys create`).
+state_path: var/gatey.db
+auth:
+  required: true

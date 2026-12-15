@@ -40,8 +40,11 @@ def _serve(args) -> None:
     from gatey.app import create_app
     from gatey.config import build_providers, load_config
 
+    from gatey.store import open_store
+
     config = load_config(args.config)
-    uvicorn.run(create_app(config, build_providers(config)), host="127.0.0.1", port=args.port)
+    store = open_store(config.state_path)
+    uvicorn.run(create_app(config, build_providers(config), store=store), host="127.0.0.1", port=args.port)
 
 
 def main(argv: list[str] | None = None) -> None:
