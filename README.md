@@ -24,7 +24,7 @@ uv run python scripts/ask.py "hello" --model gatey-echo
 | `tests/` | the test suite (`uv run pytest`; `-m live` adds tests that need Ollama or the local embedding model) |
 | `tools/check_listings.py` | checks that the code shown in a chapter matches the code at that chapter's tag |
 
-Status: chapters 00–11 ready; 12–14 coming.
+Status: chapters 00–13 ready; 14 coming.
 
 Running it for real (chapters 12–13):
 

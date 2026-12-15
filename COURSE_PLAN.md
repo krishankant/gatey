@@ -77,6 +77,8 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 
 **See what happened, and check what passes through.** Record every request once, three ways: a log line to find it, a trace to see its retries and fallbacks step by step, and metrics to see all requests at once, never recording keys and recording message text only if asked. Redact card numbers and email addresses before anything else sees them; treat a phrase-based injection check as a tripwire, because measured, it catches only a few attacks; and let a second model judge answers, knowing it checks for harm, not truth. → [10](concepts/10-observability.md), [11](concepts/11-guardrails.md)
 
+**The gateway is itself a risk, and has to be run.** It holds every key and sees every prompt, so the admin API is off unless configured and has its own token, big bodies are refused before parsing, logs never keep a secret, and every dependency has a decided failure mode. Configuration is input: check all of it before swapping it in, let running requests finish on the old one, answer readiness honestly, and share one set of books between copies. → [12](concepts/12-gateway-risk.md), [13](concepts/13-operations.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -94,7 +96,7 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 10 | [Observability](concepts/10-observability.md) | one log line, OpenTelemetry spans, Prometheus metrics | ready |
 | 11 | [Guardrails](concepts/11-guardrails.md) | card and email redaction, an injection check, output moderation | ready |
 | 12 | [The gateway as a risk](concepts/12-gateway-risk.md) | admin API, size cap, log filter, failure modes | ready |
-| 13 | Running it for real | config reload, health checks, two instances | coming |
+| 13 | [Running it for real](concepts/13-operations.md) | config reload, readiness, two instances, a wheel | ready |
 | 14 | Capstone: gatey vs LiteLLM | the same scenarios through both | coming |
 
 Each chapter is tagged in git (`ch00`, `ch01`, …), so `git checkout ch03` shows the code exactly as that chapter describes it.
