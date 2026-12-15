@@ -71,6 +71,8 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 
 **Routing and reliability.** Spread load over several deployments, try a backup when one fails, wait with jitter before retrying, and stop calling something that is clearly broken. → [04](concepts/04-routing.md), [05](concepts/05-reliability.md)
 
+**Know who is calling, and how much they may use.** Each app gets its own gateway key; the provider keys never leave the gateway. Each key has a bucket of requests and of tokens per minute that refills steadily, so one busy app can't starve the rest. → [06](concepts/06-virtual-keys.md), [07](concepts/07-rate-limits.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -81,8 +83,8 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 03 | [Streaming](concepts/03-streaming.md) | server-sent events, safe mid-stream failure | ready |
 | 04 | [Routing](concepts/04-routing.md) | weighted, cheapest and fastest choice | ready |
 | 05 | [Reliability](concepts/05-reliability.md) | timeouts, retries, circuit breaker, fallbacks | ready |
-| 06 | Virtual keys | keys for apps; provider secrets only in the gateway | coming |
-| 07 | Rate limits and quotas | token buckets per key | coming |
+| 06 | [Virtual keys](concepts/06-virtual-keys.md) | keys for apps; provider secrets only in the gateway | ready |
+| 07 | [Rate limits](concepts/07-rate-limits.md) | token buckets per key | ready |
 | 08 | Cost and budgets | price table, spend per key and team | coming |
 | 09 | Caching | exact and semantic caches, and how they go wrong | coming |
 | 10 | Observability | logs, traces, metrics | coming |
