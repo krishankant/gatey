@@ -55,10 +55,16 @@ class Reliability(BaseModel):
     breaker_cooldown_s: float = 30
 
 
+class Auth(BaseModel):
+    required: bool = False
+
+
 class Config(BaseModel):
     providers: dict[str, ProviderConfig]
     models: dict[str, ModelAlias]
     reliability: Reliability = Reliability()
+    state_path: str = "var/gatey.db"
+    auth: Auth = Auth()
 
 
 def validate(cfg: Config) -> Config:
