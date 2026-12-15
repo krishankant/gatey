@@ -93,7 +93,7 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 09 | [Caching](concepts/09-caching.md) | exact and semantic caches, and how they go wrong | ready |
 | 10 | [Observability](concepts/10-observability.md) | one log line, OpenTelemetry spans, Prometheus metrics | ready |
 | 11 | [Guardrails](concepts/11-guardrails.md) | card and email redaction, an injection check, output moderation | ready |
-| 12 | The gateway as a risk | single point of failure, security | coming |
+| 12 | [The gateway as a risk](concepts/12-gateway-risk.md) | admin API, size cap, log filter, failure modes | ready |
 | 13 | Running it for real | config reload, health checks, two instances | coming |
 | 14 | Capstone: gatey vs LiteLLM | the same scenarios through both | coming |
 

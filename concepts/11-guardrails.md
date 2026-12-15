@@ -1,6 +1,6 @@
 # 11 · Guardrails: checking what goes in and what comes out
 
-**[← Course plan](../COURSE_PLAN.md)** · **Previous: [10 Observability](10-observability.md)** · **Next: 12 The gateway as a risk (coming)**
+**[← Course plan](../COURSE_PLAN.md)** · **Previous: [10 Observability](10-observability.md)** · **Next: [12 The gateway as a risk](12-gateway-risk.md)**
 
 ---
 
