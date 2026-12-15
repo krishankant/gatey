@@ -9,7 +9,11 @@ from __future__ import annotations
 import hmac
 import time
 
+from dataclasses import asdict
+from typing import Any, Callable
+
 from fastapi import APIRouter, Depends, Header
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from gatey.errors import GatewayHTTPError
@@ -26,7 +30,7 @@ class NewKey(BaseModel):
     daily_budget_usd: float | None = None
 
 
-def admin_router(keys: KeyStore, ledger: Ledger, token: str) -> APIRouter:
+def admin_router(keys: KeyStore, ledger: Ledger, token: str, reload: Callable[[], Any] | None = None) -> APIRouter:
     expected = token.encode()
 
     def require_admin(authorization: str | None = Header(default=None)) -> None:
@@ -54,6 +58,13 @@ def admin_router(keys: KeyStore, ledger: Ledger, token: str) -> APIRouter:
         if not keys.revoke(key_id):
             raise GatewayHTTPError(404, f"no active key '{key_id}'", "invalid_request_error", "key_not_found")
         return {"id": key_id, "revoked": True}
+
+    @router.post("/reload")
+    def reload_config() -> JSONResponse:
+        result = reload() if reload is not None else None
+        if result is None:
+            return JSONResponse({"ok": False, "error": "reload is not available", "changed_aliases": []}, status_code=400)
+        return JSONResponse(asdict(result), status_code=200 if result.ok else 400)
 
     @router.get("/spend")
     def spend(by: str = "team", day: str | None = None) -> dict:

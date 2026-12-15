@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 import sqlite3
 import time
 import uuid
@@ -16,7 +17,7 @@ from gatey.admin import admin_router
 from gatey.bodylimit import BodyLimitMiddleware
 from gatey.cache import ExactCache, SemanticCache
 from gatey.embed import Embedder, FastEmbedder
-from gatey.config import Config
+from gatey.config import Config, build_providers, load_config
 from gatey.dispatch import Dispatcher
 from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
 from gatey.guardrails import GuardrailUnavailable, InjectionSuspected, Moderator, OutputBlocked, injection_score, redact
@@ -47,6 +48,37 @@ def trace_headers(deployment: str, attempts: int) -> dict[str, str]:
 
 
 log = logging.getLogger("gatey.guardrails")
+ops_log = logging.getLogger("gatey.ops")
+
+
+@dataclass(frozen=True)
+class Runtime:
+    """Everything a config change replaces. Each request reads one Runtime at its start and keeps it,
+    so a reload never changes the rules halfway through a request."""
+
+    config: Config
+    providers: dict[str, Provider]
+    dispatcher: Dispatcher
+    limiter: RateLimiter | None
+    semantic_cache: SemanticCache | None
+
+
+@dataclass(frozen=True)
+class ReloadResult:
+    ok: bool
+    error: str | None
+    changed_aliases: list[str]
+
+
+def check_store_needs(config: Config, store: sqlite3.Connection | None) -> None:
+    for needed, what in (
+        (config.auth.required, "auth.required is set"),
+        (config.limits.enabled, "limits.enabled is set"),
+        (config.budgets.enabled, "budgets.enabled is set"),
+        (any(a.cache for a in config.models.values()), "a model alias has a cache"),
+    ):
+        if needed and store is None:
+            raise ConfigError(f"{what}, but no state store was given")
 
 
 def create_app(
@@ -57,35 +89,68 @@ def create_app(
     embedder: Embedder | None = None,
     moderator: Moderator | None = None,
     admin_token: str | None = None,
+    config_path: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="gatey")
-    dispatcher = dispatcher or Dispatcher(config, providers, Router(config))
-    if config.auth.required and store is None:
-        raise ConfigError("auth.required is set, but no state store was given")
-    if config.limits.enabled and store is None:
-        raise ConfigError("limits.enabled is set, but no state store was given")
+    check_store_needs(config, store)
     keys = KeyStore(store) if store is not None else None
-    if config.budgets.enabled and store is None:
-        raise ConfigError("budgets.enabled is set, but no state store was given")
-    limiter = RateLimiter(store, config) if config.limits.enabled else None
     ledger = Ledger(store) if store is not None else None
-    if any(a.cache for a in config.models.values()) and store is None:
-        raise ConfigError("a model alias has a cache, but no state store was given")
     exact_cache = ExactCache(store) if store is not None else None
+    embedders: list[Embedder] = [embedder] if embedder is not None else []
+
+    def build_runtime(cfg: Config, provs: dict[str, Provider], disp: Dispatcher | None = None, old: Runtime | None = None) -> Runtime:
+        disp = disp or Dispatcher(cfg, provs, Router(cfg))
+        if old is not None:  # circuit state belongs to the deployment, not the config file: keep it where the deployment remains
+            live = {d.key for a in cfg.models.values() for d in a.deployments}
+            disp.breakers.update({k: b for k, b in old.dispatcher.breakers.items() if k in live})
+        semantic = any(a.cache and a.cache.mode == "semantic" for a in cfg.models.values())
+        if semantic and not embedders:
+            embedders.append(FastEmbedder())
+        return Runtime(
+            config=cfg,
+            providers=provs,
+            dispatcher=disp,
+            limiter=RateLimiter(store, cfg) if cfg.limits.enabled else None,
+            semantic_cache=SemanticCache(store, embedders[0]) if semantic and store is not None else None,
+        )
+
+    app.state.runtime = build_runtime(config, providers, dispatcher)
     if admin_token and store is None:
         raise ConfigError("GATEY_ADMIN_TOKEN is set, but no state store was given")
     if config.limits.max_body_bytes:
         app.add_middleware(BodyLimitMiddleware, max_bytes=config.limits.max_body_bytes)
-    telemetry = Telemetry(config, dispatcher.breakers) if config.observability.enabled else None
+    telemetry = Telemetry(config, app.state.runtime.dispatcher.breakers) if config.observability.enabled else None
     if telemetry is not None:
-        dispatcher.on_attempt = telemetry.on_attempt
+        app.state.runtime.dispatcher.on_attempt = telemetry.on_attempt
         app.add_middleware(TelemetryMiddleware, telemetry=telemetry)
-    semantic = any(a.cache and a.cache.mode == "semantic" for a in config.models.values())
-    semantic_cache = SemanticCache(store, embedder or FastEmbedder()) if semantic and store is not None else None
+
+    def reload() -> ReloadResult:
+        """Read the config file again; swap it in only if all of it is valid. On any error nothing changes."""
+        old = app.state.runtime
+        if config_path is None:
+            return ReloadResult(False, "this gateway was not started from a config file", [])
+        try:
+            new_config = load_config(config_path)  # schema, then cross-checks such as fallback cycles
+            check_store_needs(new_config, store)
+            new_providers = build_providers(new_config)
+            runtime = build_runtime(new_config, new_providers, old=old)
+        except Exception as e:  # noqa: BLE001 — every failure means "keep the old config"
+            ops_log.warning("reload refused, keeping the running config: %s", e)
+            return ReloadResult(False, str(e), [])
+        if telemetry is not None:
+            runtime.dispatcher.on_attempt = telemetry.on_attempt
+            telemetry.config, telemetry.obs, telemetry.breakers = new_config, new_config.observability, runtime.dispatcher.breakers
+        names = set(old.config.models) | set(new_config.models)
+        changed = sorted(a for a in names if old.config.models.get(a) != new_config.models.get(a))
+        app.state.runtime = runtime  # one assignment: requests already running keep the Runtime they started with
+        ops_log.info("config reloaded from %s; changed aliases: %s", config_path, ", ".join(changed) or "none")
+        return ReloadResult(True, None, changed)
+
+    app.state.reload = reload
 
     def caller(request: Request) -> VirtualKey:
         """Every /v1 route depends on this: the key making the call (anonymous when auth is off)."""
-        if not config.auth.required:
+        if not app.state.runtime.config.auth.required:
             return ANONYMOUS
         return authenticate(request.headers.get("authorization"), keys)
 
@@ -107,7 +172,7 @@ def create_app(
         return from_provider_error(exc)
 
     if admin_token:
-        app.include_router(admin_router(keys, ledger, admin_token))
+        app.include_router(admin_router(keys, ledger, admin_token, reload))
 
     if telemetry is not None:
 
@@ -117,15 +182,33 @@ def create_app(
 
     @app.get("/healthz")
     async def healthz() -> dict:
+        """Liveness: the process is up and answering. Nothing else is checked."""
         return {"status": "ok"}
+
+    @app.get("/readyz")
+    async def readyz() -> JSONResponse:
+        """Readiness: should a load balancer send traffic here? Config loaded, and the state store takes writes."""
+        checks = {"config": "ok" if app.state.runtime.config is not None else "failed: no config"}
+        if store is not None:
+            try:
+                store.execute("BEGIN IMMEDIATE")  # takes the write lock, so a locked or read-only file fails here
+                store.execute("ROLLBACK")
+                checks["state_store"] = "ok"
+            except Exception as e:  # noqa: BLE001
+                checks["state_store"] = f"failed: {type(e).__name__}"
+        ready = all(v == "ok" for v in checks.values())
+        return JSONResponse({"status": "ready" if ready else "not ready", "checks": checks}, status_code=200 if ready else 503)
 
     @app.get("/v1/models")
     async def models(key: VirtualKey = Depends(caller)) -> dict:
+        config = app.state.runtime.config
         data = [{"id": a, "object": "model", "owned_by": "gatey"} for a in sorted(config.models) if key.allows(a)]
         return {"object": "list", "data": data}
 
     @app.post("/v1/chat/completions")
     async def chat(req: ChatRequest, key: VirtualKey = Depends(caller)):
+        rt: Runtime = app.state.runtime  # this request's snapshot; a reload during it doesn't touch it
+        config, providers, dispatcher, limiter, semantic_cache = rt.config, rt.providers, rt.dispatcher, rt.limiter, rt.semantic_cache
         alias = config.models.get(req.model)
         if alias is None or not key.allows(req.model):
             known = ", ".join(a for a in sorted(config.models) if key.allows(a))

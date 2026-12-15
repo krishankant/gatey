@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
 
 
@@ -71,8 +72,10 @@ def _serve(args) -> None:
     provider_secrets = [os.environ.get(p.key_env, "") for p in config.providers.values() if p.key_env]
     logfilter.install([*provider_secrets, admin_token or ""])  # before anything can log a secret
     store = open_store(config.state_path)
-    app = create_app(config, build_providers(config), store=store, admin_token=admin_token)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_config=None)
+    app = create_app(config, build_providers(config), store=store, admin_token=admin_token, config_path=args.config)
+    if hasattr(signal, "SIGHUP"):  # `kill -HUP <pid>` re-reads the config file, the same as POST /admin/reload
+        signal.signal(signal.SIGHUP, lambda *_: app.state.reload())
+    uvicorn.run(app, host=args.host, port=args.port, log_config=None)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -82,6 +85,7 @@ def main(argv: list[str] | None = None) -> None:
     serve = sub.add_parser("serve", help="run the gateway")
     serve.add_argument("--config", default="ops/gatey.yaml")
     serve.add_argument("--port", type=int, default=4100)
+    serve.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 only behind something that terminates TLS")
 
     keys = sub.add_parser("keys", help="manage virtual keys")
     keys_sub = keys.add_subparsers(dest="keys_cmd", required=True)
@@ -105,3 +109,7 @@ def main(argv: list[str] | None = None) -> None:
 
     args = parser.parse_args(argv)
     {"serve": _serve, "keys": _keys, "spend": _spend}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()

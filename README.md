@@ -25,3 +25,13 @@ uv run python scripts/ask.py "hello" --model gatey-echo
 | `tools/check_listings.py` | checks that the code shown in a chapter matches the code at that chapter's tag |
 
 Status: chapters 00–09 ready; 10–14 coming.
+
+Running it for real (chapters 12–13):
+
+```bash
+export GATEY_ADMIN_TOKEN=$(python3 -c "import secrets; print('adm-' + secrets.token_urlsafe(32))")
+uv run gatey serve --port 4100                          # the admin API under /admin exists only when that token is set
+curl -s localhost:4100/readyz                           # 200 when the config is loaded and the state file takes writes
+kill -HUP <pid>                                         # or POST /admin/reload: re-read ops/gatey.yaml; a bad file changes nothing
+uv build                                                # dist/gatey-0.1.0-py3-none-any.whl, with the `gatey` command
+```
