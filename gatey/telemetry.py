@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Sequence
 
 from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.trace import SpanKind, Status, StatusCode
@@ -107,7 +108,7 @@ class Telemetry:
         self.circuit = Gauge("gatey_circuit_open", "1 while a deployment's circuit is open", ["deployment"], registry=r)
         self.tracer = None
         if self.obs.trace_path:
-            tp = TracerProvider()
+            tp = TracerProvider(resource=Resource.create({"service.name": "gatey"}))
             tp.add_span_processor(SimpleSpanProcessor(JsonLinesSpanExporter(self.obs.trace_path)))
             self.tracer = tp.get_tracer("gatey")
 
@@ -130,6 +131,8 @@ class Telemetry:
     def finish(self, rec: RequestRecord, started: float) -> None:
         ended = time.time()
         rec.latency_s = round(ended - started, 6)
+        if rec.cost_usd is not None:
+            rec.cost_usd = round(rec.cost_usd, 8)  # 1.99e-05, not 1.9900000000000003e-05
         if rec.attempts == 0:  # the call failed, so the pipeline never learned the count: take it from the attempts
             rec.attempts = sum(a.outcome != "skipped_open_circuit" for a in rec.attempt_list)
         self._log(rec)

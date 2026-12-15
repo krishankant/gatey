@@ -234,3 +234,16 @@ def test_capture_content_opt_in(env):
 def test_attempt_dataclass():
     a = Attempt("echo", "fake/echo", 1, 1.0, 2.0, "ok", None, None)
     assert a.outcome == "ok"
+
+
+def test_spans_name_the_service_and_costs_are_rounded(env):
+    make, ks, tmp = env
+    _, secret = ks.create("a", "t")
+    client = make()
+    for _ in range(3):
+        post(client, secret, text="one two three four five six seven")
+    sp = spans(tmp)
+    assert {s["resource"]["attributes"]["service.name"] for s in sp} == {"gatey"}
+    for line in lines(tmp / "requests.jsonl"):
+        assert line["cost_usd"] == round(line["cost_usd"], 8)
+        assert len(repr(line["cost_usd"])) <= 12
