@@ -127,7 +127,7 @@ Real embeddings from `BAAI/bge-small-en-v1.5` (a small local model) have 384 num
                 best = (sim, response)
 ```
 
-Only the **last user message** is embedded. That's a choice with a cost: the same question asked after a different conversation still hits, even though the earlier conversation might have changed the right answer (`tests/test_semantic_cache.py::test_only_last_user_message_embedded` pins this behaviour down). And the lookup compares against every stored entry for that team and alias. That's fine for a course; production semantic caches use a vector index to find the nearest entries quickly.
+Only the **last user message** is embedded; the settings and any system message must match exactly (`_settings`), so two apps with different instructions on the same alias never share answers. That's a choice with a cost: the same question asked after a different conversation still hits, even though the earlier conversation might have changed the right answer (`tests/test_semantic_cache.py::test_only_last_user_message_embedded` pins this behaviour down). And the lookup compares against every stored entry for that team and alias. That's fine for a course; production semantic caches use a vector index to find the nearest entries quickly.
 
 ### Measuring the threshold before trusting it
 

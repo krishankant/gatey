@@ -53,7 +53,9 @@ class ExactCache:
 
 
 def _settings(req: ChatRequest) -> str:
-    raw = json.dumps({"temperature": req.temperature, "max_tokens": req.max_tokens}, sort_keys=True)
+    """What must match exactly for a semantic hit: the settings and the system instructions."""
+    system = [m.content for m in req.messages if m.role == "system"]
+    raw = json.dumps({"temperature": req.temperature, "max_tokens": req.max_tokens, "system": system}, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 

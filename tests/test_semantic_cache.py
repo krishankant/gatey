@@ -88,7 +88,14 @@ def test_only_last_user_message_embedded(cache):
     cache.put("t", "a", r, RESP)
     assert cache.embedder.seen == ["refund for shoes?"]
     # the same last question in a different conversation hits: the cost of embedding only the last message
-    assert cache.get("t", "a", req("refund for shoes?"), threshold=0.99) is not None
+    assert cache.get("t", "a", req(("system", "be brief"), ("user", "refund for shoes?")), threshold=0.99) is not None
+
+
+def test_different_system_message_never_hits(cache):
+    """Two apps on one alias with different instructions (say, two shops' policies) must not share answers."""
+    cache.put("t", "a", req(("system", "shop A: shoes 30 days"), ("user", "refund for shoes?")), RESP)
+    assert cache.get("t", "a", req(("system", "shop B: shoes 14 days"), ("user", "refund for shoes?")), threshold=0.5) is None
+    assert cache.get("t", "a", req("refund for shoes?"), threshold=0.5) is None
 
 
 def test_temperature_and_max_tokens_must_match(cache):
