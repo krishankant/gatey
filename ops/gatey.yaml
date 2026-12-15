@@ -24,6 +24,9 @@ models:
   gatey-small-semantic:  # chapter 09: a semantic cache. 0.98 is the lowest threshold with no wrong answers in examples/ch09
     deployments: [{provider: ollama, model: "llama3.2:3b", price_in: 0.10, price_out: 0.40}]
     cache: {mode: semantic, threshold: 0.98}
+  gatey-small-guarded:  # chapter 11: redact card numbers and emails, flag likely injections, moderate answers
+    deployments: [{provider: ollama, model: "llama3.2:3b", price_in: 0.10, price_out: 0.40}]
+    guardrails: {redact_pii: true, injection: flag, moderate_output: true, moderation_model: "ollama/llama-guard3:1b"}
   gatey-primary-broken:
     deployments: [{provider: fake, model: error500}]
     fallbacks: [gatey-small]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import time
 import uuid
@@ -16,6 +17,7 @@ from gatey.embed import Embedder, FastEmbedder
 from gatey.config import Config
 from gatey.dispatch import Dispatcher
 from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
+from gatey.guardrails import GuardrailUnavailable, InjectionSuspected, Moderator, OutputBlocked, injection_score, redact
 from gatey.keys import ANONYMOUS, KeyStore, VirtualKey
 from gatey.limits import RateLimiter, estimate_sent, estimate_tokens, input_tokens, settled
 from gatey.spend import Ledger, check_budget, cost_usd
@@ -24,7 +26,7 @@ from gatey.types import Usage
 from gatey.providers.base import Provider
 from gatey.router import Router
 from gatey.streaming import sse_events
-from gatey.types import ChatRequest, to_openai
+from gatey.types import ChatRequest, Message, to_openai
 
 
 def error_response(err: GatewayHTTPError, headers: dict[str, str] | None = None) -> JSONResponse:
@@ -42,12 +44,16 @@ def trace_headers(deployment: str, attempts: int) -> dict[str, str]:
     return {"x-gatey-deployment": deployment, "x-gatey-attempts": str(attempts)}
 
 
+log = logging.getLogger("gatey.guardrails")
+
+
 def create_app(
     config: Config,
     providers: dict[str, Provider],
     dispatcher: Dispatcher | None = None,
     store: sqlite3.Connection | None = None,
     embedder: Embedder | None = None,
+    moderator: Moderator | None = None,
 ) -> FastAPI:
     app = FastAPI(title="gatey")
     dispatcher = dispatcher or Dispatcher(config, providers, Router(config))
@@ -118,8 +124,48 @@ def create_app(
             raise GatewayHTTPError(403, f"this key may not use '{req.model}'. Allowed: {known}", "permission_error", "model_not_allowed")
         rec = current()  # what observability will record about this request
         rec.alias, rec.key_id, rec.team, rec.stream = req.model, key.id, key.team, req.stream
+        guard = alias.guardrails
+        notes: list[str] = []  # what the guardrails did, for the x-gatey-guardrail header and the record
+        if guard is not None and guard.redact_pii:
+            found: set[str] = set()
+            messages = []
+            for m in req.messages:
+                text, kinds = redact(m.content)
+                found.update(kinds)
+                messages.append(m.model_copy(update={"content": text}))
+            req = req.model_copy(update={"messages": messages})
+            if found:
+                notes.append("redacted:" + ",".join(sorted(found)))
+        if guard is not None and guard.injection != "off":
+            score = max((injection_score(m.content) for m in req.messages if m.role == "user"), default=0.0)
+            if score >= guard.injection_threshold:
+                if guard.injection == "block":
+                    rec.guardrail = f"injection-blocked;score={score:.2f}"
+                    raise InjectionSuspected(score)
+                notes.append(f"injection-flagged;score={score:.2f}")
+        rec.guardrail = "; ".join(notes) or None
         if config.observability.capture_content:
-            rec.input_messages = [m.model_dump() for m in req.messages]
+            rec.input_messages = [m.model_dump() for m in req.messages]  # after redaction: telemetry never sees what was removed
+
+        async def moderate(answer: str) -> None:
+            """The post-check: raises OutputBlocked, or GuardrailUnavailable when failing closed."""
+            mod = moderator or Moderator(providers, guard.moderation_model)
+            try:
+                verdict = await mod.check([*req.messages, Message(role="assistant", content=answer)])
+            except Exception as e:  # unreachable, timed out, or an unreadable reply
+                if not guard.fail_open:
+                    rec.guardrail = "; ".join([*notes, "moderation-unavailable"])
+                    raise GuardrailUnavailable(type(e).__name__) from None
+                log.warning("moderation unavailable (%s); sending the answer unchecked because fail_open is set", type(e).__name__)
+                notes.append("moderation-skipped")
+            else:
+                if not verdict.safe:
+                    rec.guardrail = "; ".join([*notes, "output-blocked:" + ",".join(verdict.categories)])
+                    raise OutputBlocked(verdict.categories)
+            rec.guardrail = "; ".join(notes) or None
+
+        def guard_headers() -> dict[str, str]:
+            return {"x-gatey-guardrail": "; ".join(notes)} if notes else {}
         response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
         res = limiter.acquire(key, estimate_tokens(req)) if limiter else None
         limit_headers = res.headers() if res else {}
@@ -146,7 +192,7 @@ def create_app(
                 rec.cache, rec.deployment, rec.cost_usd = hit_header, "cache", 0.0
                 rec.prompt_tokens, rec.completion_tokens, rec.output_text = hit.usage.prompt_tokens, hit.usage.completion_tokens, hit.content
                 body = to_openai(hit, alias=req.model, response_id=response_id, created=created)
-                headers = {**trace_headers("cache", 0), **limit_headers, "x-gatey-cost-usd": f"{0:.6f}", "x-gatey-cache": hit_header}
+                headers = {**trace_headers("cache", 0), **limit_headers, "x-gatey-cost-usd": f"{0:.6f}", "x-gatey-cache": hit_header, **guard_headers()}
                 return JSONResponse(body, headers=headers)
         if req.stream:
             # settles the reservation if no stream opens; once it does, sse_events' on_done settles it
@@ -166,11 +212,35 @@ def create_app(
                 if estimated:
                     rec.error_code = rec.error_code or "stream_incomplete"
 
+            if guard is not None and guard.moderate_output:
+                # Nothing may reach the client before the verdict, so read the whole answer first.
+                collected = []
+                try:
+                    async for chunk in chunks:
+                        collected.append(chunk)
+                except BaseException:
+                    done(None, "".join(c.delta for c in collected))
+                    raise
+                finally:
+                    await chunks.aclose()
+                full_usage = next((c.usage for c in reversed(collected) if c.usage), None)
+                try:
+                    await moderate("".join(c.delta for c in collected))
+                except GatewayHTTPError:
+                    done(full_usage, "".join(c.delta for c in collected))  # the call was made: record and settle it
+                    raise
+                notes.insert(0, "buffered")
+
+                async def replay():
+                    for chunk in collected:
+                        yield chunk
+
+                chunks = replay()
             include_usage = bool((req.stream_options or {}).get("include_usage"))
             events = sse_events(
                 chunks, alias=req.model, response_id=response_id, created=created, include_usage=include_usage, on_done=done
             )
-            headers = {**trace_headers(dep.key, attempts), **limit_headers, **cache_headers}
+            headers = {**trace_headers(dep.key, attempts), **limit_headers, **cache_headers, **guard_headers()}
             return StreamingResponse(events, media_type="text/event-stream", headers=headers)
         resp, dep, attempts = await settled(limiter, res, dispatcher.complete(req))
         cost = cost_usd(dep, resp.usage)
@@ -178,10 +248,12 @@ def create_app(
         rec.prompt_tokens, rec.completion_tokens = resp.usage.prompt_tokens, resp.usage.completion_tokens
         if ledger is not None:
             ledger.record(key, req.model, dep.key, resp.usage, cost)
+        if guard is not None and guard.moderate_output:
+            await moderate(resp.content)  # a blocked answer was paid for (recorded above) but is never cached
         if cacheable:
             (semantic_cache if alias.cache.mode == "semantic" else exact_cache).put(key.team, req.model, req, resp)
         body = to_openai(resp, alias=req.model, response_id=response_id, created=created)
-        headers = {**trace_headers(dep.key, attempts), **limit_headers, "x-gatey-cost-usd": f"{cost:.6f}", **cache_headers}
+        headers = {**trace_headers(dep.key, attempts), **limit_headers, "x-gatey-cost-usd": f"{cost:.6f}", **cache_headers, **guard_headers()}
         return JSONResponse(body, headers=headers)
 
     return app

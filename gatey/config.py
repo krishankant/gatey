@@ -46,11 +46,21 @@ class CacheConfig(BaseModel):
     threshold: float = 0.95  # semantic mode only: the lowest cosine similarity that counts as a hit
 
 
+class Guardrails(BaseModel):
+    redact_pii: bool = False  # payment card numbers (Luhn-checked) and email addresses
+    injection: Literal["off", "flag", "block"] = "off"
+    injection_threshold: float = 0.5
+    moderate_output: bool = False
+    moderation_model: str = "ollama/llama-guard3:1b"
+    fail_open: bool = False  # if moderation is unavailable: False = refuse (503), True = send unchecked, with a warning
+
+
 class ModelAlias(BaseModel):
     strategy: Literal["weighted", "cheapest", "fastest"] = "weighted"
     deployments: list[Deployment]
     fallbacks: list[str] = []
     cache: CacheConfig | None = None
+    guardrails: Guardrails | None = None
 
 
 class Reliability(BaseModel):
