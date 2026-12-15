@@ -1,6 +1,6 @@
 # 05 · Reliability: timeouts, retries, circuit breakers and fallbacks
 
-**[← Course plan](../COURSE_PLAN.md)** · **Previous: [04 Routing](04-routing.md)** · **Next: 06 Virtual keys (coming)**
+**[← Course plan](../COURSE_PLAN.md)** · **Previous: [04 Routing](04-routing.md)** · **Next: [06 Virtual keys](06-virtual-keys.md)**
 
 ---
 

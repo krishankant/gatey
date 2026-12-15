@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal, Mapping
 
 import yaml
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from gatey.errors import ConfigError
 from gatey.providers.base import Provider
@@ -40,10 +40,17 @@ class Deployment(BaseModel):
         return f"{self.provider}/{self.model}"
 
 
+class CacheConfig(BaseModel):
+    mode: Literal["exact", "semantic"] = "exact"
+    ttl_s: float = 3600
+    threshold: float = 0.95  # semantic mode only: the lowest cosine similarity that counts as a hit
+
+
 class ModelAlias(BaseModel):
     strategy: Literal["weighted", "cheapest", "fastest"] = "weighted"
     deployments: list[Deployment]
     fallbacks: list[str] = []
+    cache: CacheConfig | None = None
 
 
 class Reliability(BaseModel):
@@ -55,10 +62,29 @@ class Reliability(BaseModel):
     breaker_cooldown_s: float = 30
 
 
+class Auth(BaseModel):
+    required: bool = False
+
+
+class Budgets(BaseModel):
+    enabled: bool = False
+    teams: dict[str, float] = {}  # USD per UTC day
+
+
+class Limits(BaseModel):
+    enabled: bool = False
+    default_rpm: int | None = Field(default=None, gt=0)  # None = no limit; 0 is refused, not "unlimited"
+    default_tpm: int | None = Field(default=None, gt=0)
+
+
 class Config(BaseModel):
     providers: dict[str, ProviderConfig]
     models: dict[str, ModelAlias]
     reliability: Reliability = Reliability()
+    state_path: str = "var/gatey.db"
+    auth: Auth = Auth()
+    limits: Limits = Limits()
+    budgets: Budgets = Budgets()
 
 
 def validate(cfg: Config) -> Config:

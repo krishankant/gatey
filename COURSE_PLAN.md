@@ -71,6 +71,10 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 
 **Routing and reliability.** Spread load over several deployments, try a backup when one fails, wait with jitter before retrying, and stop calling something that is clearly broken. → [04](concepts/04-routing.md), [05](concepts/05-reliability.md)
 
+**Know who is calling, and how much they may use.** Each app gets its own gateway key; the provider keys never leave the gateway. Each key has a bucket of requests and of tokens per minute that refills steadily, so one busy app can't starve the rest. → [06](concepts/06-virtual-keys.md), [07](concepts/07-rate-limits.md)
+
+**Keep the books, and skip calls safely.** Price every call from its real token usage, total it by key and team, and stop a team at its daily budget. A cache can answer repeated questions for free, but only within one team, and a "similar question" cache must have its threshold measured, because near-identical questions often have different answers. → [08](concepts/08-cost.md), [09](concepts/09-caching.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -81,10 +85,10 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 03 | [Streaming](concepts/03-streaming.md) | server-sent events, safe mid-stream failure | ready |
 | 04 | [Routing](concepts/04-routing.md) | weighted, cheapest and fastest choice | ready |
 | 05 | [Reliability](concepts/05-reliability.md) | timeouts, retries, circuit breaker, fallbacks | ready |
-| 06 | Virtual keys | keys for apps; provider secrets only in the gateway | coming |
-| 07 | Rate limits and quotas | token buckets per key | coming |
-| 08 | Cost and budgets | price table, spend per key and team | coming |
-| 09 | Caching | exact and semantic caches, and how they go wrong | coming |
+| 06 | [Virtual keys](concepts/06-virtual-keys.md) | keys for apps; provider secrets only in the gateway | ready |
+| 07 | [Rate limits](concepts/07-rate-limits.md) | token buckets per key | ready |
+| 08 | [Cost and budgets](concepts/08-cost.md) | price table, spend per key and team | ready |
+| 09 | [Caching](concepts/09-caching.md) | exact and semantic caches, and how they go wrong | ready |
 | 10 | Observability | logs, traces, metrics | coming |
 | 11 | Guardrails | personal-data redaction, input and output checks | coming |
 | 12 | The gateway as a risk | single point of failure, security | coming |

@@ -8,10 +8,10 @@ event, and the stream ends without the `[DONE]` marker a client waits for.
 from __future__ import annotations
 
 import json
-from typing import AsyncIterator
+from typing import AsyncIterator, Callable
 
 from gatey.errors import ProviderError
-from gatey.types import StreamChunk, usage_dict
+from gatey.types import StreamChunk, Usage, usage_dict
 
 
 async def primed(chunks: AsyncIterator[StreamChunk]) -> AsyncIterator[StreamChunk]:
@@ -50,12 +50,18 @@ async def sse_events(
     response_id: str,
     created: int,
     include_usage: bool = False,
+    on_done: Callable[[Usage | None, str], None] | None = None,
 ) -> AsyncIterator[bytes]:
+    """`on_done(usage, text)` is called exactly once at the end: with the real usage if the stream
+    finished, or with None and the text actually sent if it was cut or the client left."""
     base = {"id": response_id, "object": "chat.completion.chunk", "created": created, "model": alias}
     first = True
     usage = None
+    finished = False
+    sent: list[str] = []
     try:
         async for chunk in chunks:
+            sent.append(chunk.delta)
             delta: dict = {"content": chunk.delta}
             if first:
                 delta["role"] = "assistant"
@@ -64,8 +70,13 @@ async def sse_events(
             usage = chunk.usage or usage
         if include_usage and usage is not None:
             yield _event({**base, "choices": [], "usage": usage_dict(usage)})
+        finished = True
         yield b"data: [DONE]\n\n"
     except ProviderError as e:
         yield _event({"error": {"message": e.message, "type": "api_error", "code": str(e.status)}})
     finally:
-        await chunks.aclose()  # the client left, or we are done: stop reading (and paying for) the upstream
+        try:
+            await chunks.aclose()  # the client left, or we are done: stop reading (and paying for) the upstream
+        finally:
+            if on_done is not None:
+                on_done(usage if finished else None, "".join(sent))
