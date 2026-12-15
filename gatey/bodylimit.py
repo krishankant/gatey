@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from gatey.errors import GatewayHTTPError
 from gatey.telemetry import current
 
 
@@ -35,8 +36,8 @@ class BodyLimitMiddleware:
 
     async def refuse(self, send) -> None:
         current().error_code = "request_too_large"
-        body = json.dumps({"error": {"message": f"request body is larger than the {self.max_bytes}-byte limit",
-                                     "type": "invalid_request_error", "param": None, "code": "request_too_large"}}).encode()
+        err = GatewayHTTPError(413, f"request body is larger than the {self.max_bytes}-byte limit", "invalid_request_error", "request_too_large")
+        body = json.dumps(err.body(), separators=(",", ":")).encode()  # the same JSON every other gatey error has
         await send({"type": "http.response.start", "status": 413,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
         await send({"type": "http.response.body", "body": body})

@@ -73,3 +73,13 @@ def test_no_secrets_with_admin_and_guardrails_on(tmp_path, monkeypatch):
     sinks = (tmp_path / "log.jsonl").read_text() + (tmp_path / "spans.jsonl").read_text() + c.get("/metrics").text
     for marker in (secret, ADMIN, "sk-ant-MARKER-2", "4111 1111 1111 1111"):
         assert marker not in sinks
+
+
+def test_413_body_has_the_same_shape_as_every_other_error(tmp_path):
+    from gatey.errors import GatewayHTTPError
+
+    c = TestClient(create_app(cfg(tmp_path, max_body=200), {"fake": FakeProvider()}, store=open_store(tmp_path / "g.db")))
+    r = c.post("/v1/chat/completions", json={"model": "echo", "messages": [{"role": "user", "content": "x" * 500}]})
+    expected = GatewayHTTPError(413, "request body is larger than the 200-byte limit", "invalid_request_error", "request_too_large")
+    assert r.json() == expected.body()
+    assert r.headers["content-type"] == "application/json"
