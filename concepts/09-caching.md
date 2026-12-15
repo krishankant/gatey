@@ -1,6 +1,6 @@
 # 09 · Caching: skipping the call, and how it goes wrong
 
-**[← Course plan](../COURSE_PLAN.md)** · **Previous: [08 Cost and budgets](08-cost.md)** · **Next: 10 Observability (coming)**
+**[← Course plan](../COURSE_PLAN.md)** · **Previous: [08 Cost and budgets](08-cost.md)** · **Next: [10 Observability](10-observability.md)**
 
 ---
 

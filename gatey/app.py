@@ -259,6 +259,7 @@ def create_app(
 
         def guard_headers() -> dict[str, str]:
             return {"x-gatey-guardrail": "; ".join(notes)} if notes else {}
+
         response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
         res = limiter.acquire(key, estimate_tokens(req)) if limiter else None
         limit_headers = res.headers() if res else {}

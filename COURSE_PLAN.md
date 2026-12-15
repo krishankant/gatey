@@ -89,7 +89,7 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 07 | [Rate limits](concepts/07-rate-limits.md) | token buckets per key | ready |
 | 08 | [Cost and budgets](concepts/08-cost.md) | price table, spend per key and team | ready |
 | 09 | [Caching](concepts/09-caching.md) | exact and semantic caches, and how they go wrong | ready |
-| 10 | Observability | logs, traces, metrics | coming |
+| 10 | [Observability](concepts/10-observability.md) | one log line, OpenTelemetry spans, Prometheus metrics | ready |
 | 11 | Guardrails | personal-data redaction, input and output checks | coming |
 | 12 | The gateway as a risk | single point of failure, security | coming |
 | 13 | Running it for real | config reload, health checks, two instances | coming |
