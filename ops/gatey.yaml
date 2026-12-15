@@ -18,6 +18,9 @@ models:
   gatey-small:
     deployments: [{provider: ollama, model: "llama3.2:3b", price_in: 0.10, price_out: 0.40}]
     fallbacks: [gatey-echo]
+  gatey-small-cached:  # chapter 09: same model, with an exact-match cache in front
+    deployments: [{provider: ollama, model: "llama3.2:3b", price_in: 0.10, price_out: 0.40}]
+    cache: {mode: exact, ttl_s: 3600}
   gatey-primary-broken:
     deployments: [{provider: fake, model: error500}]
     fallbacks: [gatey-small]

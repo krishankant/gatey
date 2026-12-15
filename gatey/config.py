@@ -40,10 +40,17 @@ class Deployment(BaseModel):
         return f"{self.provider}/{self.model}"
 
 
+class CacheConfig(BaseModel):
+    mode: Literal["exact", "semantic"] = "exact"
+    ttl_s: float = 3600
+    threshold: float = 0.95  # semantic mode only: the lowest cosine similarity that counts as a hit
+
+
 class ModelAlias(BaseModel):
     strategy: Literal["weighted", "cheapest", "fastest"] = "weighted"
     deployments: list[Deployment]
     fallbacks: list[str] = []
+    cache: CacheConfig | None = None
 
 
 class Reliability(BaseModel):

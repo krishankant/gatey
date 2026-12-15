@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from gatey.auth import authenticate
+from gatey.cache import ExactCache
 from gatey.config import Config
 from gatey.dispatch import Dispatcher
 from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
@@ -56,6 +57,9 @@ def create_app(
         raise ConfigError("budgets.enabled is set, but no state store was given")
     limiter = RateLimiter(store, config) if config.limits.enabled else None
     ledger = Ledger(store) if store is not None else None
+    if any(a.cache for a in config.models.values()) and store is None:
+        raise ConfigError("a model alias has a cache, but no state store was given")
+    exact_cache = ExactCache(store) if store is not None else None
 
     def caller(request: Request) -> VirtualKey:
         """Every /v1 route depends on this: the key making the call (anonymous when auth is off)."""
@@ -105,6 +109,17 @@ def create_app(
                 if limiter:
                     limiter.settle(res, None)  # the call never happens: give the tokens back
                 raise
+        cacheable = alias.cache is not None and not req.stream and not req.temperature
+        cache_headers = {} if alias.cache is None else {"x-gatey-cache": "miss" if cacheable else "bypass"}
+        if cacheable:
+            hit = exact_cache.get(key.team, req.model, req, alias.cache.ttl_s)
+            if hit is not None:
+                if limiter:
+                    limiter.settle(res, 0)  # no model was called: give back the token estimate
+                ledger.record(key, req.model, "cache", hit.usage, 0.0, cached=True)
+                body = to_openai(hit, alias=req.model, response_id=response_id, created=created)
+                headers = {**trace_headers("cache", 0), **limit_headers, "x-gatey-cost-usd": f"{0:.6f}", "x-gatey-cache": "hit"}
+                return JSONResponse(body, headers=headers)
         if req.stream:
             # settles the reservation if no stream opens; once it does, sse_events' on_done settles it
             chunks, dep, attempts = await settled(limiter, res, dispatcher.open_stream(req), on_success=False)
@@ -122,14 +137,16 @@ def create_app(
             events = sse_events(
                 chunks, alias=req.model, response_id=response_id, created=created, include_usage=include_usage, on_done=done
             )
-            headers = {**trace_headers(dep.key, attempts), **limit_headers}
+            headers = {**trace_headers(dep.key, attempts), **limit_headers, **cache_headers}
             return StreamingResponse(events, media_type="text/event-stream", headers=headers)
         resp, dep, attempts = await settled(limiter, res, dispatcher.complete(req))
         cost = cost_usd(dep, resp.usage)
         if ledger is not None:
             ledger.record(key, req.model, dep.key, resp.usage, cost)
+        if cacheable:
+            exact_cache.put(key.team, req.model, req, resp)
         body = to_openai(resp, alias=req.model, response_id=response_id, created=created)
-        headers = {**trace_headers(dep.key, attempts), **limit_headers, "x-gatey-cost-usd": f"{cost:.6f}"}
+        headers = {**trace_headers(dep.key, attempts), **limit_headers, "x-gatey-cost-usd": f"{cost:.6f}", **cache_headers}
         return JSONResponse(body, headers=headers)
 
     return app
