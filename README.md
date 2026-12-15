@@ -18,13 +18,14 @@ uv run python scripts/ask.py "hello" --model gatey-echo
 | `concepts/` | the chapters |
 | `gatey/` | the lab gateway |
 | `ops/gatey.yaml` | providers, model aliases, reliability, auth, limits, budgets, caches, observability, guardrails |
+| `ops/litellm.yaml` | LiteLLM configured to mirror gatey's aliases, for chapter 14 |
 | `var/gatey.db` | gatey's state: keys (hashed), rate-limit buckets, spend, cache (git-ignored) |
 | `scripts/ask.py` | ask gatey a question with the official OpenAI SDK |
 | `examples/` | small programs used by individual chapters |
 | `tests/` | the test suite (`uv run pytest`; `-m live` adds tests that need Ollama or the local embedding model) |
 | `tools/check_listings.py` | checks that the code shown in a chapter matches the code at that chapter's tag |
 
-Status: chapters 00–13 ready; 14 coming.
+Status: all chapters (00–14) ready.
 
 Running it for real (chapters 12–13):
 

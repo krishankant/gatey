@@ -1,6 +1,6 @@
 # 13 · Running it for real: reloads, readiness, more than one copy
 
-**[← Course plan](../COURSE_PLAN.md)** · **Previous: [12 The gateway as a risk](12-gateway-risk.md)** · **Next: 14 Capstone: gatey vs LiteLLM (coming)**
+**[← Course plan](../COURSE_PLAN.md)** · **Previous: [12 The gateway as a risk](12-gateway-risk.md)** · **Next: [14 Capstone: gatey vs LiteLLM](14-litellm.md)**
 
 ---
 

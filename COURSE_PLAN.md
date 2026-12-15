@@ -79,6 +79,8 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 
 **The gateway is itself a risk, and has to be run.** It holds every key and sees every prompt, so the admin API is off unless configured and has its own token, big bodies are refused before parsing, logs never keep a secret, and every dependency has a decided failure mode. Configuration is input: check all of it before swapping it in, let running requests finish on the old one, answer readiness honestly, and share one set of books between copies. → [12](concepts/12-gateway-risk.md), [13](concepts/13-operations.md)
 
+**Compare by running.** Send the same scenarios through your gateway and a product. On the request path they do the same things under different names; the real differences are where state lives and which decisions are yours. → [14](concepts/14-litellm.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -97,7 +99,7 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 11 | [Guardrails](concepts/11-guardrails.md) | card and email redaction, an injection check, output moderation | ready |
 | 12 | [The gateway as a risk](concepts/12-gateway-risk.md) | admin API, size cap, log filter, failure modes | ready |
 | 13 | [Running it for real](concepts/13-operations.md) | config reload, readiness, two instances, a wheel | ready |
-| 14 | Capstone: gatey vs LiteLLM | the same scenarios through both | coming |
+| 14 | [Capstone: gatey vs LiteLLM](concepts/14-litellm.md) | the same scenarios through both | ready |
 
 Each chapter is tagged in git (`ch00`, `ch01`, …), so `git checkout ch03` shows the code exactly as that chapter describes it.
 

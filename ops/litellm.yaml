@@ -1,0 +1,28 @@
+# Chapter 14: LiteLLM proxy (1.113) configured to mirror the gatey aliases it can serve without a database.
+# Every key below is from the LiteLLM docs (proxy configs, load balancing, reliability, caching).
+# Run: uvx --from 'litellm[proxy]' litellm --config ops/litellm.yaml --port 4000
+model_list:
+  - model_name: gatey-small
+    litellm_params: {model: ollama/llama3.2:3b, api_base: "http://localhost:11434", rpm: 4}
+  - model_name: gatey-small-cached
+    litellm_params: {model: ollama/llama3.2:3b, api_base: "http://localhost:11434"}
+  - model_name: gatey-fast            # two deployments, weighted 3:1 like gatey's
+    litellm_params: {model: ollama/llama3.2:3b, api_base: "http://localhost:11434", weight: 3}
+  - model_name: gatey-fast
+    litellm_params: {model: ollama/qwen3.5:4b, api_base: "http://localhost:11434", weight: 1}
+  - model_name: gatey-primary-broken  # a model Ollama doesn't have, so every call fails
+    litellm_params: {model: ollama/no-such-model, api_base: "http://localhost:11434"}
+
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+  allowed_fails: 3      # cool a deployment down after 3 failures (gatey: breaker_threshold 3)
+  cooldown_time: 30     # seconds (gatey: breaker_cooldown_s 30)
+
+litellm_settings:
+  fallbacks: [{"gatey-primary-broken": ["gatey-small"]}]
+  cache: true
+  cache_params: {type: local}   # in-memory: per process, development only (the docs say so)
+
+general_settings:
+  master_key: sk-litellm-demo-key   # the proxy's admin key; per-app virtual keys need a Postgres database
