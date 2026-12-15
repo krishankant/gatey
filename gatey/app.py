@@ -190,12 +190,23 @@ def create_app(
         """Readiness: should a load balancer send traffic here? Config loaded, and the state store takes writes."""
         checks = {"config": "ok" if app.state.runtime.config is not None else "failed: no config"}
         if store is not None:
+            # A probe must answer quickly: wait at most 0.5 s for the write lock, not the usual 5 s.
+            normal_wait = 5000
             try:
+                (normal_wait,) = store.execute("PRAGMA busy_timeout").fetchone()
+                store.execute("PRAGMA busy_timeout = 500")
                 store.execute("BEGIN IMMEDIATE")  # takes the write lock, so a locked or read-only file fails here
                 store.execute("ROLLBACK")
                 checks["state_store"] = "ok"
+            except sqlite3.OperationalError as e:
+                checks["state_store"] = "failed: locked" if "locked" in str(e) else f"failed: {e}"
             except Exception as e:  # noqa: BLE001
                 checks["state_store"] = f"failed: {type(e).__name__}"
+            finally:
+                try:
+                    store.execute(f"PRAGMA busy_timeout = {int(normal_wait)}")
+                except Exception:  # noqa: BLE001 — a closed connection has nothing to restore
+                    pass
         ready = all(v == "ok" for v in checks.values())
         return JSONResponse({"status": "ready" if ready else "not ready", "checks": checks}, status_code=200 if ready else 503)
 

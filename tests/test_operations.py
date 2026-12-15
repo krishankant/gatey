@@ -128,3 +128,23 @@ def test_two_processes_share_limits(tmp_path):
         for i in range(10)
     ]
     assert statuses.count(200) == 4 and statuses.count(429) == 6
+
+
+def test_readyz_fails_fast_when_the_store_is_locked(env):
+    import sqlite3
+    import time
+
+    make, cfg, conn, tmp_path = env
+    c = make()
+    other = sqlite3.connect(tmp_path / "g.db", isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")  # another process holds the write lock
+    try:
+        started = time.monotonic()
+        r = c.get("/readyz")
+        took = time.monotonic() - started
+    finally:
+        other.execute("ROLLBACK")
+    assert r.status_code == 503 and r.json()["checks"]["state_store"] == "failed: locked"
+    assert took < 1.5
+    assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000  # normal requests still wait as before
+    assert c.get("/readyz").status_code == 200
