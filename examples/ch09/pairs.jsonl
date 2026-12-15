@@ -1,0 +1,36 @@
+{"a": "How long do I have to return shoes?", "b": "What's the return window for shoes?", "same_answer": true}
+{"a": "Do you ship to Canada?", "b": "Can I get my order delivered in Canada?", "same_answer": true}
+{"a": "How much is standard shipping?", "b": "What does regular delivery cost?", "same_answer": true}
+{"a": "When will my refund arrive?", "b": "How long does it take to get my money back after a return?", "same_answer": true}
+{"a": "Can I change the delivery address after ordering?", "b": "I placed an order, can I update where it's being shipped?", "same_answer": true}
+{"a": "Do you offer gift wrapping?", "b": "Can you gift wrap my order?", "same_answer": true}
+{"a": "What are your customer service hours?", "b": "When is your support team available?", "same_answer": true}
+{"a": "How do I track my package?", "b": "Where can I see the status of my shipment?", "same_answer": true}
+{"a": "Is there a warranty on tents?", "b": "Do your tents come with a guarantee?", "same_answer": true}
+{"a": "Can I pay with PayPal?", "b": "Do you accept PayPal as a payment method?", "same_answer": true}
+{"a": "How do I cancel my order?", "b": "I want to cancel an order I just placed, how?", "same_answer": true}
+{"a": "Do you price match?", "b": "Will you match a lower price from another store?", "same_answer": true}
+{"a": "How do I reset my password?", "b": "I forgot my account password, what do I do?", "same_answer": true}
+{"a": "Is free shipping available?", "b": "Do you ever ship for free?", "same_answer": true}
+{"a": "Where is my order?", "b": "My order hasn't arrived yet, where is it?", "same_answer": true}
+{"a": "Do you have a physical store?", "b": "Is there a shop I can visit in person?", "same_answer": true}
+{"a": "How do I use a discount code?", "b": "Where do I enter a promo code at checkout?", "same_answer": true}
+{"a": "Can I return an item bought on sale?", "b": "Are sale items returnable?", "same_answer": true}
+{"a": "How long do I have to return shoes?", "b": "How long do I have to return jackets?", "same_answer": false}
+{"a": "Can I return a used tent?", "b": "Can I exchange a used tent?", "same_answer": false}
+{"a": "Do you ship to Canada?", "b": "Do you ship to Mexico?", "same_answer": false}
+{"a": "How much is standard shipping?", "b": "How much is express shipping?", "same_answer": false}
+{"a": "Where is order 10423?", "b": "Where is order 10424?", "same_answer": false}
+{"a": "What are your customer service hours on weekdays?", "b": "What are your customer service hours on Sundays?", "same_answer": false}
+{"a": "Is there a warranty on tents?", "b": "Is there a warranty on headlamps?", "same_answer": false}
+{"a": "Can I pay with PayPal?", "b": "Can I pay with Bitcoin?", "same_answer": false}
+{"a": "How do I cancel my order?", "b": "How do I cancel my subscription?", "same_answer": false}
+{"a": "Do you price match online stores?", "b": "Do you price match your own sale prices?", "same_answer": false}
+{"a": "Is free shipping available on orders over $50?", "b": "Is free shipping available on returns?", "same_answer": false}
+{"a": "Can I return an item bought on sale?", "b": "Can I return an item bought with a gift card?", "same_answer": false}
+{"a": "How long does a refund to a credit card take?", "b": "How long does a refund to a gift card take?", "same_answer": false}
+{"a": "What size sleeping bag do I need for a child?", "b": "What size sleeping bag do I need for an adult?", "same_answer": false}
+{"a": "Is the Ridge 2 tent waterproof?", "b": "Is the Ridge 3 tent waterproof?", "same_answer": false}
+{"a": "Do you ship tents internationally?", "b": "Do you ship stoves and fuel internationally?", "same_answer": false}
+{"a": "Can I change the delivery address before it ships?", "b": "Can I change the delivery address after it ships?", "same_answer": false}
+{"a": "Do you have a store in Denver?", "b": "Do you have a store in Seattle?", "same_answer": false}
