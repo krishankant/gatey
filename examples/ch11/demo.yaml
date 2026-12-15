@@ -1,0 +1,20 @@
+# Chapter 11 demo: guardrails on, auth off (to keep the commands short). Run:
+#   uv run gatey serve --config examples/ch11/demo.yaml
+providers:
+  fake: {type: fake}
+  ollama: {type: ollama, base_url: "http://localhost:11434"}
+models:
+  guarded-small:      # a real model, with all three checks
+    deployments: [{provider: ollama, model: "llama3.2:3b"}]
+    guardrails: {redact_pii: true, injection: flag, moderate_output: true}
+  guarded-echo:       # repeats the question back, so we can make it "say" anything and watch moderation judge it
+    deployments: [{provider: fake, model: echo}]
+    guardrails: {moderate_output: true}
+  guard-missing:      # moderation points at a model that doesn't exist: fails closed
+    deployments: [{provider: fake, model: echo}]
+    guardrails: {moderate_output: true, moderation_model: "ollama/no-such-guard"}
+  guard-missing-open: # the same, but fail_open: answers go out unchecked, with a warning
+    deployments: [{provider: fake, model: echo}]
+    guardrails: {moderate_output: true, moderation_model: "ollama/no-such-guard", fail_open: true}
+state_path: var/ch11.db
+observability: {enabled: true, log_path: var/ch11-requests.jsonl, trace_path: var/ch11-spans.jsonl, capture_content: true}

@@ -75,6 +75,8 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 
 **Keep the books, and skip calls safely.** Price every call from its real token usage, total it by key and team, and stop a team at its daily budget. A cache can answer repeated questions for free, but only within one team, and a "similar question" cache must have its threshold measured, because near-identical questions often have different answers. → [08](concepts/08-cost.md), [09](concepts/09-caching.md)
 
+**See what happened, and check what passes through.** Record every request once, three ways: a log line to find it, a trace to see its retries and fallbacks step by step, and metrics to see all requests at once, never recording keys and recording message text only if asked. Redact card numbers and email addresses before anything else sees them; treat a phrase-based injection check as a tripwire, because measured, it catches only a few attacks; and let a second model judge answers, knowing it checks for harm, not truth. → [10](concepts/10-observability.md), [11](concepts/11-guardrails.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -90,7 +92,7 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 08 | [Cost and budgets](concepts/08-cost.md) | price table, spend per key and team | ready |
 | 09 | [Caching](concepts/09-caching.md) | exact and semantic caches, and how they go wrong | ready |
 | 10 | [Observability](concepts/10-observability.md) | one log line, OpenTelemetry spans, Prometheus metrics | ready |
-| 11 | Guardrails | personal-data redaction, input and output checks | coming |
+| 11 | [Guardrails](concepts/11-guardrails.md) | card and email redaction, an injection check, output moderation | ready |
 | 12 | The gateway as a risk | single point of failure, security | coming |
 | 13 | Running it for real | config reload, health checks, two instances | coming |
 | 14 | Capstone: gatey vs LiteLLM | the same scenarios through both | coming |
