@@ -11,7 +11,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from gatey.auth import authenticate
-from gatey.cache import ExactCache
+from gatey.cache import ExactCache, SemanticCache
+from gatey.embed import Embedder, FastEmbedder
 from gatey.config import Config
 from gatey.dispatch import Dispatcher
 from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
@@ -45,6 +46,7 @@ def create_app(
     providers: dict[str, Provider],
     dispatcher: Dispatcher | None = None,
     store: sqlite3.Connection | None = None,
+    embedder: Embedder | None = None,
 ) -> FastAPI:
     app = FastAPI(title="gatey")
     dispatcher = dispatcher or Dispatcher(config, providers, Router(config))
@@ -60,6 +62,8 @@ def create_app(
     if any(a.cache for a in config.models.values()) and store is None:
         raise ConfigError("a model alias has a cache, but no state store was given")
     exact_cache = ExactCache(store) if store is not None else None
+    semantic = any(a.cache and a.cache.mode == "semantic" for a in config.models.values())
+    semantic_cache = SemanticCache(store, embedder or FastEmbedder()) if semantic and store is not None else None
 
     def caller(request: Request) -> VirtualKey:
         """Every /v1 route depends on this: the key making the call (anonymous when auth is off)."""
@@ -112,13 +116,17 @@ def create_app(
         cacheable = alias.cache is not None and not req.stream and not req.temperature
         cache_headers = {} if alias.cache is None else {"x-gatey-cache": "miss" if cacheable else "bypass"}
         if cacheable:
-            hit = exact_cache.get(key.team, req.model, req, alias.cache.ttl_s)
+            if alias.cache.mode == "semantic":
+                found = semantic_cache.get(key.team, req.model, req, alias.cache.threshold, alias.cache.ttl_s)
+                hit, hit_header = (found[0], f"hit;similarity={found[1]:.3f}") if found else (None, "")
+            else:
+                hit, hit_header = exact_cache.get(key.team, req.model, req, alias.cache.ttl_s), "hit"
             if hit is not None:
                 if limiter:
                     limiter.settle(res, 0)  # no model was called: give back the token estimate
                 ledger.record(key, req.model, "cache", hit.usage, 0.0, cached=True)
                 body = to_openai(hit, alias=req.model, response_id=response_id, created=created)
-                headers = {**trace_headers("cache", 0), **limit_headers, "x-gatey-cost-usd": f"{0:.6f}", "x-gatey-cache": "hit"}
+                headers = {**trace_headers("cache", 0), **limit_headers, "x-gatey-cost-usd": f"{0:.6f}", "x-gatey-cache": hit_header}
                 return JSONResponse(body, headers=headers)
         if req.stream:
             # settles the reservation if no stream opens; once it does, sse_events' on_done settles it
@@ -144,7 +152,7 @@ def create_app(
         if ledger is not None:
             ledger.record(key, req.model, dep.key, resp.usage, cost)
         if cacheable:
-            exact_cache.put(key.team, req.model, req, resp)
+            (semantic_cache if alias.cache.mode == "semantic" else exact_cache).put(key.team, req.model, req, resp)
         body = to_openai(resp, alias=req.model, response_id=response_id, created=created)
         headers = {**trace_headers(dep.key, attempts), **limit_headers, "x-gatey-cost-usd": f"{cost:.6f}", **cache_headers}
         return JSONResponse(body, headers=headers)

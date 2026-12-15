@@ -21,6 +21,9 @@ models:
   gatey-small-cached:  # chapter 09: same model, with an exact-match cache in front
     deployments: [{provider: ollama, model: "llama3.2:3b", price_in: 0.10, price_out: 0.40}]
     cache: {mode: exact, ttl_s: 3600}
+  gatey-small-semantic:  # chapter 09: a semantic cache. 0.98 is the lowest threshold with no wrong answers in examples/ch09
+    deployments: [{provider: ollama, model: "llama3.2:3b", price_in: 0.10, price_out: 0.40}]
+    cache: {mode: semantic, threshold: 0.98}
   gatey-primary-broken:
     deployments: [{provider: fake, model: error500}]
     fallbacks: [gatey-small]
