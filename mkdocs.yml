@@ -53,6 +53,7 @@ nav:
   - Course plan: COURSE_PLAN.md
   - Concepts:
       - "00 · Why a gateway": concepts/00-why-a-gateway.md
+      - "00a · Why a separate LLM gateway?": concepts/00a-why-a-separate-gateway.md
       - "01 · A pass-through proxy that speaks the OpenAI API": concepts/01-pass-through.md
       - "02 · Provider adapters: one request format, many backends": concepts/02-adapters.md
       - "03 · Streaming: passing token streams through, and failing safely": concepts/03-streaming.md

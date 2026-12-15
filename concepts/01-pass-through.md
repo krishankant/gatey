@@ -1,6 +1,6 @@
 # 01 · A pass-through proxy that speaks the OpenAI API
 
-**[← Course plan](../COURSE_PLAN.md)** · **Previous: [00 Why a gateway](00-why-a-gateway.md)** · **Next: [02 Provider adapters →](02-adapters.md)**
+**[← Course plan](../COURSE_PLAN.md)** · **Previous: [00a Why a separate LLM gateway?](00a-why-a-separate-gateway.md)** · **Next: [02 Provider adapters →](02-adapters.md)**
 
 ---
 

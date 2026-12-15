@@ -65,6 +65,8 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 
 **A gateway is one front door.** Apps ask for an alias, such as "gatey-small", instead of a specific provider and model. The gateway holds the keys, decides which real model answers, copes with failures, enforces limits, and keeps the books. → [00](concepts/00-why-a-gateway.md)
 
+**Why not the API gateway you already have?** It counts requests and routes by URL; model traffic is limited and billed in tokens, streamed, routed by a field inside the body, and answered by interchangeable models. You keep the API gateway and add a layer that reads the body. → [00a](concepts/00a-why-a-separate-gateway.md)
+
 **One API in, many APIs out.** Apps speak one format (OpenAI's has become the common one), and an adapter per provider translates. → [01](concepts/01-pass-through.md), [02](concepts/02-adapters.md)
 
 **Streaming changes the rules.** Once the first word has been sent, the gateway can't take it back, so retries and fallbacks have to happen before it. → [03](concepts/03-streaming.md)
@@ -86,6 +88,7 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | # | Chapter | You build | Status |
 | --- | --- | --- | --- |
 | 00 | [Why a gateway](concepts/00-why-a-gateway.md) | — (two apps calling a model directly) | ready |
+| 00a | [Why a separate LLM gateway? (not just your API gateway)](concepts/00a-why-a-separate-gateway.md) | two requests an API gateway counts the same | ready |
 | 01 | [A pass-through proxy](concepts/01-pass-through.md) | an OpenAI-compatible front door | ready |
 | 02 | [Provider adapters](concepts/02-adapters.md) | Ollama and Anthropic translators | ready |
 | 03 | [Streaming](concepts/03-streaming.md) | server-sent events, safe mid-stream failure | ready |

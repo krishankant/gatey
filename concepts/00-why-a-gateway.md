@@ -1,6 +1,6 @@
 # 00 · Why a gateway
 
-**[← Course plan](../COURSE_PLAN.md)** · **Next: [01 A pass-through proxy →](01-pass-through.md)**
+**[← Course plan](../COURSE_PLAN.md)** · **Next: [00a Why a separate LLM gateway? →](00a-why-a-separate-gateway.md)**
 
 ---
 
