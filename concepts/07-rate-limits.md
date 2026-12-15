@@ -1,6 +1,6 @@
 # 07 · Rate limits: how much, how fast?
 
-**[← Course plan](../COURSE_PLAN.md)** · **Previous: [06 Virtual keys](06-virtual-keys.md)** · **Next: 08 Cost and budgets (coming)**
+**[← Course plan](../COURSE_PLAN.md)** · **Previous: [06 Virtual keys](06-virtual-keys.md)** · **Next: [08 Cost and budgets](08-cost.md)**
 
 ---
 

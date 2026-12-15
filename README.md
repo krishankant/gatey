@@ -21,7 +21,7 @@ uv run python scripts/ask.py "hello" --model gatey-echo
 | `var/gatey.db` | gatey's state: keys (hashed), rate-limit buckets, spend, cache (git-ignored) |
 | `scripts/ask.py` | ask gatey a question with the official OpenAI SDK |
 | `examples/` | small programs used by individual chapters |
-| `tests/` | the test suite (`uv run pytest`; `-m live` adds tests that need Ollama) |
+| `tests/` | the test suite (`uv run pytest`; `-m live` adds tests that need Ollama or the local embedding model) |
 | `tools/check_listings.py` | checks that the code shown in a chapter matches the code at that chapter's tag |
 
-Status: chapters 00–07 ready; 08–14 coming.
+Status: chapters 00–09 ready; 10–14 coming.
