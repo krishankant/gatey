@@ -1,0 +1,69 @@
+site_name: gatey
+site_description: "A course on LLM gateways: build your own gateway from scratch, one capability per chapter, then compare it with LiteLLM."
+site_url: https://krishankant.github.io/gatey/
+repo_url: https://github.com/krishankant/gatey
+repo_name: krishankant/gatey
+edit_uri: edit/main/
+docs_dir: site
+site_dir: _site
+strict: true
+# site/ is symlinks; watch the real folders so `mkdocs serve` rebuilds on edits
+watch: [README.md, COURSE_PLAN.md, concepts]
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: amber
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: amber
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+
+extra_css: [stylesheets/extra.css]
+hooks: [site_hooks/links.py]
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: README.md
+  - Course plan: COURSE_PLAN.md
+  - Concepts:
+      - "00 · Why a gateway": concepts/00-why-a-gateway.md
+      - "01 · A pass-through proxy that speaks the OpenAI API": concepts/01-pass-through.md
+      - "02 · Provider adapters: one request format, many backends": concepts/02-adapters.md
+      - "03 · Streaming: passing token streams through, and failing safely": concepts/03-streaming.md
+      - "04 · Routing: aliases, load balancing, cheapest and fastest": concepts/04-routing.md
+      - "05 · Reliability: timeouts, retries, circuit breakers and fallbacks": concepts/05-reliability.md
+      - "06 · Virtual keys: who is calling?": concepts/06-virtual-keys.md
+      - "07 · Rate limits: how much, how fast?": concepts/07-rate-limits.md
+      - "08 · Cost and budgets: who spent what?": concepts/08-cost.md
+      - "09 · Caching: skipping the call, and how it goes wrong": concepts/09-caching.md
+      - "10 · Observability: one log line, one trace, a set of numbers": concepts/10-observability.md
+      - "11 · Guardrails: checking what goes in and what comes out": concepts/11-guardrails.md
+      - "12 · The gateway as a risk": concepts/12-gateway-risk.md
+      - "13 · Running it for real: reloads, readiness, more than one copy": concepts/13-operations.md
+      - "14 · Capstone: gatey vs LiteLLM": concepts/14-litellm.md
