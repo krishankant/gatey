@@ -33,16 +33,18 @@ class NewKey(BaseModel):
 def admin_router(keys: KeyStore, ledger: Ledger, token: str, reload: Callable[[], Any] | None = None) -> APIRouter:
     expected = token.encode()
 
-    def require_admin(authorization: str | None = Header(default=None)) -> None:
+    async def require_admin(authorization: str | None = Header(default=None)) -> None:
         given = (authorization or "").removeprefix("Bearer ").strip().encode()
         # compare_digest takes the same time wherever the first wrong byte is, so timing leaks nothing
         if not hmac.compare_digest(given, expected):
             raise GatewayHTTPError(401, "invalid admin token", "authentication_error", "invalid_admin_token")
 
+    # Every handler here is async on purpose: FastAPI runs plain `def` handlers in worker threads, and the
+    # SQLite connection is shared, so it must only ever be used from the event loop's thread.
     router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
     @router.post("/keys", status_code=201)
-    def create_key(body: NewKey) -> dict:
+    async def create_key(body: NewKey) -> dict:
         try:
             key, secret = keys.create(body.name, body.team, body.models, body.rpm, body.tpm, body.daily_budget_usd)
         except ValueError as e:
@@ -50,24 +52,24 @@ def admin_router(keys: KeyStore, ledger: Ledger, token: str, reload: Callable[[]
         return {**describe(key, False), "secret": secret}  # the only time the secret is ever shown
 
     @router.get("/keys")
-    def list_keys() -> dict:
+    async def list_keys() -> dict:
         return {"data": [describe(k, revoked) for k, revoked in keys.list()]}
 
     @router.delete("/keys/{key_id}")
-    def revoke_key(key_id: str) -> dict:
+    async def revoke_key(key_id: str) -> dict:
         if not keys.revoke(key_id):
             raise GatewayHTTPError(404, f"no active key '{key_id}'", "invalid_request_error", "key_not_found")
         return {"id": key_id, "revoked": True}
 
     @router.post("/reload")
-    def reload_config() -> JSONResponse:
+    async def reload_config() -> JSONResponse:
         result = reload() if reload is not None else None
         if result is None:
             return JSONResponse({"ok": False, "error": "reload is not available", "changed_aliases": []}, status_code=400)
         return JSONResponse(asdict(result), status_code=200 if result.ok else 400)
 
     @router.get("/spend")
-    def spend(by: str = "team", day: str | None = None) -> dict:
+    async def spend(by: str = "team", day: str | None = None) -> dict:
         if by not in GROUPS:
             raise GatewayHTTPError(400, f"by must be one of {', '.join(GROUPS)}", "invalid_request_error")
         rows = ledger.report(by, day or utc_day(time.time()))

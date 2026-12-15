@@ -148,7 +148,7 @@ def create_app(
 
     app.state.reload = reload
 
-    def caller(request: Request) -> VirtualKey:
+    async def caller(request: Request) -> VirtualKey:  # async: keeps the shared SQLite connection on the loop's thread
         """Every /v1 route depends on this: the key making the call (anonymous when auth is off)."""
         if not app.state.runtime.config.auth.required:
             return ANONYMOUS

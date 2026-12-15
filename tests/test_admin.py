@@ -82,3 +82,35 @@ def test_admin_spend(env):
     c.post("/v1/chat/completions", headers=h(secret), json={"model": "echo", "messages": [{"role": "user", "content": "hi"}]})
     rows = c.get("/admin/spend?by=team", headers=h(ADMIN)).json()["data"]
     assert rows[0]["group"] == "support" and rows[0]["prompt_tokens"] == 1
+
+
+def test_store_is_only_used_from_the_event_loop_thread(env, monkeypatch):
+    """The SQLite connection is shared, so every use must come from one thread (the event loop's),
+    never from FastAPI's worker threads, or a write could land inside another request's transaction."""
+    import threading
+
+    from gatey.keys import KeyStore
+    from gatey.spend import Ledger
+
+    threads = {}
+
+    def spy(cls, name):
+        real = getattr(cls, name)
+
+        def wrapper(self, *a, **kw):
+            threads.setdefault(name, set()).add(threading.get_ident())
+            return real(self, *a, **kw)
+
+        monkeypatch.setattr(cls, name, wrapper)
+
+    for cls, name in ((KeyStore, "verify"), (KeyStore, "create"), (KeyStore, "list"), (KeyStore, "revoke"),
+                      (Ledger, "record"), (Ledger, "report")):
+        spy(cls, name)
+    make, _ = env
+    c = make()
+    secret = c.post("/admin/keys", headers=h(ADMIN), json={"name": "a", "team": "t"}).json()["secret"]
+    c.post("/v1/chat/completions", headers=h(secret), json={"model": "echo", "messages": [{"role": "user", "content": "hi"}]})
+    c.get("/admin/keys", headers=h(ADMIN))
+    c.get("/admin/spend", headers=h(ADMIN))
+    used = set().union(*threads.values())
+    assert len(used) == 1, threads
