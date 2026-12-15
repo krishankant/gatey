@@ -11,7 +11,8 @@ import asyncio
 import logging
 import random
 import time
-from typing import AsyncIterator, Awaitable, Callable, TypeVar
+from dataclasses import dataclass
+from typing import AsyncIterator, Awaitable, Callable, Literal, TypeVar
 
 from gatey.config import Config, Deployment
 from gatey.errors import ProviderError, ProviderTimeout, ProviderUnavailable
@@ -25,6 +26,20 @@ T = TypeVar("T")
 log = logging.getLogger("gatey.dispatch")
 
 
+@dataclass(frozen=True)
+class Attempt:
+    """One provider attempt, reported to observability: what was tried, how it went, what comes next."""
+
+    alias: str
+    deployment: str
+    number: int  # 1, 2, 3 ... across the whole request
+    started: float  # wall clock, seconds
+    ended: float
+    outcome: Literal["ok", "error", "timeout", "skipped_open_circuit"]
+    status: int | None  # the provider's error status, if any
+    retry_delay: float | None  # the backoff this failure scheduled before the next try, if any
+
+
 class Dispatcher:
     def __init__(
         self,
@@ -34,6 +49,7 @@ class Dispatcher:
         rng: random.Random | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
+        on_attempt: Callable[[Attempt], None] | None = None,
     ):
         self.config = config
         self.providers = providers
@@ -42,6 +58,7 @@ class Dispatcher:
         self.sleep = sleep
         self.clock = clock
         self.breakers: dict[str, CircuitBreaker] = {}
+        self.on_attempt = on_attempt
 
     def breaker(self, dep: Deployment) -> CircuitBreaker:
         r = self.config.reliability
@@ -78,9 +95,11 @@ class Dispatcher:
                 breaker = self.breaker(dep)
                 for attempt in range(1 + r.max_retries):
                     if not breaker.allow():
+                        now = time.time()
+                        self._report(a, dep, attempts, now, now, "skipped_open_circuit", None, None)
                         break
                     attempts += 1
-                    started = self.clock()
+                    started, wall_started = self.clock(), time.time()
                     try:
                         result = await asyncio.wait_for(call(provider, dep), r.timeout_s)
                     except asyncio.CancelledError:
@@ -93,26 +112,34 @@ class Dispatcher:
                     else:
                         breaker.record_success()
                         self.router.record_latency(dep, self.clock() - started)
+                        self._report(a, dep, attempts, wall_started, time.time(), "ok", None, None)
                         return result, dep, attempts
                     last = err
+                    outcome = "timeout" if isinstance(err, ProviderTimeout) else "error"
                     if not err.retryable:
                         breaker.release()
+                        self._report(a, dep, attempts, wall_started, time.time(), outcome, err.status, None)
                         break  # the request's fault, not the deployment's: no retry, no breaker strike
                     was_open = breaker.state == "open"
                     breaker.record_failure()
                     if breaker.state == "open" and not was_open:
                         log.warning("circuit open: %s (after %d failures; cool-down %ss)", dep.key, breaker.failures, r.breaker_cooldown_s)
-                    if breaker.state == "open":
-                        break  # this failure opened the circuit: don't wait to retry something we just declared broken
-                    if attempt == r.max_retries or (err.retry_after or 0) > r.backoff_cap_s:
-                        break  # out of retries, or told to wait longer than we're willing to
+                    if breaker.state == "open" or attempt == r.max_retries or (err.retry_after or 0) > r.backoff_cap_s:
+                        # the circuit just opened, or we're out of retries, or told to wait longer than we're willing to
+                        self._report(a, dep, attempts, wall_started, time.time(), outcome, err.status, None)
+                        break
                     delay = max(backoff_delay(attempt, r.backoff_base_s, r.backoff_cap_s, self.rng), err.retry_after or 0)
+                    self._report(a, dep, attempts, wall_started, time.time(), outcome, err.status, delay)
                     log.info("retry %s in %.2fs after %s: %s", dep.key, delay, err.status, err.message)
                     await self.sleep(delay)
         if attempts == 0 and not isinstance(last, ProviderUnavailable):
             raise ProviderUnavailable(f"all deployments for {alias} are unavailable (circuit open)")
         assert last is not None
         raise last
+
+    def _report(self, alias, dep, number, started, ended, outcome, status, delay) -> None:
+        if self.on_attempt is not None:
+            self.on_attempt(Attempt(alias, dep.key, number, started, ended, outcome, status, delay))
 
     async def complete(self, req: ChatRequest) -> tuple[ChatResponse, Deployment, int]:
         return await self._run(req.model, lambda p, d: p.complete(req, d.model))

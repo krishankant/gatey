@@ -8,7 +8,7 @@ import uuid
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from gatey.auth import authenticate
 from gatey.cache import ExactCache, SemanticCache
@@ -19,6 +19,7 @@ from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
 from gatey.keys import ANONYMOUS, KeyStore, VirtualKey
 from gatey.limits import RateLimiter, estimate_sent, estimate_tokens, input_tokens, settled
 from gatey.spend import Ledger, check_budget, cost_usd
+from gatey.telemetry import Telemetry, TelemetryMiddleware, current
 from gatey.types import Usage
 from gatey.providers.base import Provider
 from gatey.router import Router
@@ -62,6 +63,10 @@ def create_app(
     if any(a.cache for a in config.models.values()) and store is None:
         raise ConfigError("a model alias has a cache, but no state store was given")
     exact_cache = ExactCache(store) if store is not None else None
+    telemetry = Telemetry(config, dispatcher.breakers) if config.observability.enabled else None
+    if telemetry is not None:
+        dispatcher.on_attempt = telemetry.on_attempt
+        app.add_middleware(TelemetryMiddleware, telemetry=telemetry)
     semantic = any(a.cache and a.cache.mode == "semantic" for a in config.models.values())
     semantic_cache = SemanticCache(store, embedder or FastEmbedder()) if semantic and store is not None else None
 
@@ -80,11 +85,19 @@ def create_app(
 
     @app.exception_handler(GatewayHTTPError)
     async def gateway_error(_: Request, exc: GatewayHTTPError) -> JSONResponse:
+        current().error_code = exc.code or exc.type
         return error_response(exc, exc.headers)
 
     @app.exception_handler(ProviderError)
     async def provider_error(_: Request, exc: ProviderError) -> JSONResponse:
+        current().error_code = f"provider_{exc.status}"
         return from_provider_error(exc)
+
+    if telemetry is not None:
+
+        @app.get("/metrics")
+        async def metrics() -> Response:
+            return Response(telemetry.metrics_text(), media_type="text/plain; version=0.0.4")
 
     @app.get("/healthz")
     async def healthz() -> dict:
@@ -103,6 +116,10 @@ def create_app(
             if alias is None:
                 raise GatewayHTTPError(404, f"unknown model '{req.model}'. Available: {known}", "invalid_request_error", "model_not_found")
             raise GatewayHTTPError(403, f"this key may not use '{req.model}'. Allowed: {known}", "permission_error", "model_not_allowed")
+        rec = current()  # what observability will record about this request
+        rec.alias, rec.key_id, rec.team, rec.stream = req.model, key.id, key.team, req.stream
+        if config.observability.capture_content:
+            rec.input_messages = [m.model_dump() for m in req.messages]
         response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
         res = limiter.acquire(key, estimate_tokens(req)) if limiter else None
         limit_headers = res.headers() if res else {}
@@ -115,6 +132,7 @@ def create_app(
                 raise
         cacheable = alias.cache is not None and not req.stream and not req.temperature
         cache_headers = {} if alias.cache is None else {"x-gatey-cache": "miss" if cacheable else "bypass"}
+        rec.cache = cache_headers.get("x-gatey-cache")
         if cacheable:
             if alias.cache.mode == "semantic":
                 found = semantic_cache.get(key.team, req.model, req, alias.cache.threshold, alias.cache.ttl_s)
@@ -125,12 +143,15 @@ def create_app(
                 if limiter:
                     limiter.settle(res, 0)  # no model was called: give back the token estimate
                 ledger.record(key, req.model, "cache", hit.usage, 0.0, cached=True)
+                rec.cache, rec.deployment, rec.cost_usd = hit_header, "cache", 0.0
+                rec.prompt_tokens, rec.completion_tokens, rec.output_text = hit.usage.prompt_tokens, hit.usage.completion_tokens, hit.content
                 body = to_openai(hit, alias=req.model, response_id=response_id, created=created)
                 headers = {**trace_headers("cache", 0), **limit_headers, "x-gatey-cost-usd": f"{0:.6f}", "x-gatey-cache": hit_header}
                 return JSONResponse(body, headers=headers)
         if req.stream:
             # settles the reservation if no stream opens; once it does, sse_events' on_done settles it
             chunks, dep, attempts = await settled(limiter, res, dispatcher.open_stream(req), on_success=False)
+            rec.deployment, rec.attempts = dep.key, attempts
 
             def done(usage: Usage | None, text: str) -> None:
                 estimated = usage is None
@@ -140,6 +161,10 @@ def create_app(
                     limiter.settle(res, usage.total_tokens)
                 if ledger is not None:
                     ledger.record(key, req.model, dep.key, usage, cost_usd(dep, usage), estimated=estimated)
+                rec.prompt_tokens, rec.completion_tokens, rec.cost_usd = usage.prompt_tokens, usage.completion_tokens, cost_usd(dep, usage)
+                rec.output_text = text
+                if estimated:
+                    rec.error_code = rec.error_code or "stream_incomplete"
 
             include_usage = bool((req.stream_options or {}).get("include_usage"))
             events = sse_events(
@@ -149,6 +174,8 @@ def create_app(
             return StreamingResponse(events, media_type="text/event-stream", headers=headers)
         resp, dep, attempts = await settled(limiter, res, dispatcher.complete(req))
         cost = cost_usd(dep, resp.usage)
+        rec.deployment, rec.attempts, rec.cost_usd, rec.output_text = dep.key, attempts, cost, resp.content
+        rec.prompt_tokens, rec.completion_tokens = resp.usage.prompt_tokens, resp.usage.completion_tokens
         if ledger is not None:
             ledger.record(key, req.model, dep.key, resp.usage, cost)
         if cacheable:

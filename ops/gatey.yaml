@@ -56,3 +56,11 @@ limits:
 budgets:
   enabled: true
   teams: {}
+
+# Chapter 10: one JSON line per request, OpenTelemetry spans as JSON lines, and /metrics.
+# No message text is recorded unless capture_content is true.
+observability:
+  enabled: true
+  log_path: var/requests.jsonl
+  trace_path: var/spans.jsonl
+  capture_content: false

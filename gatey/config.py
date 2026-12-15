@@ -66,6 +66,13 @@ class Auth(BaseModel):
     required: bool = False
 
 
+class Observability(BaseModel):
+    enabled: bool = False
+    log_path: str | None = None  # one JSON line per request; None = stderr
+    trace_path: str | None = None  # spans as JSON lines; None = no spans
+    capture_content: bool = False  # put message text in spans (opt-in, as in the GenAI conventions)
+
+
 class Budgets(BaseModel):
     enabled: bool = False
     teams: dict[str, float] = {}  # USD per UTC day
@@ -85,6 +92,7 @@ class Config(BaseModel):
     auth: Auth = Auth()
     limits: Limits = Limits()
     budgets: Budgets = Budgets()
+    observability: Observability = Observability()
 
 
 def validate(cfg: Config) -> Config:

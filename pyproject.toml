@@ -12,6 +12,8 @@ dependencies = [
     "pyyaml>=6",
     "openai>=3.65",
     "fastembed>=0.9",
+    "opentelemetry-sdk>=1.46",
+    "prometheus-client>=0.26",
 ]
 
 [project.scripts]
