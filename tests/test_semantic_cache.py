@@ -144,3 +144,24 @@ def test_fastembed_live():
     e = FastEmbedder(cache_dir=os.environ.get("GATEY_FASTEMBED_CACHE"))
     a, b = e.embed(["How long do I have to return shoes?", "What's the return window for shoes?"])
     assert cosine(a, b) > 0.8
+
+
+def test_broken_embedding_model_fails_open(caplog):
+    from fastapi.testclient import TestClient
+
+    from gatey.app import create_app
+    from gatey.config import Config
+    from gatey.providers.fake import FakeProvider
+    from gatey.store import open_store
+
+    class Broken:
+        def embed(self, texts):
+            raise RuntimeError("model files missing")
+
+    cfg = Config.model_validate({"providers": {"fake": {"type": "fake"}},
+                                 "models": {"s": {"deployments": [{"provider": "fake", "model": "echo"}], "cache": {"mode": "semantic"}}}})
+    c = TestClient(create_app(cfg, {"fake": FakeProvider()}, store=open_store(":memory:"), embedder=Broken()))
+    r = c.post("/v1/chat/completions", json={"model": "s", "messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 200 and r.json()["choices"][0]["message"]["content"] == "fake reply to: hi"
+    assert r.headers["x-gatey-cache"] == "unavailable"
+    assert any("cache unavailable" in rec.message and rec.levelname == "WARNING" for rec in caplog.records)

@@ -285,11 +285,16 @@ def create_app(
         cache_headers = {} if alias.cache is None else {"x-gatey-cache": "miss" if cacheable else "bypass"}
         rec.cache = cache_headers.get("x-gatey-cache")
         if cacheable:
-            if alias.cache.mode == "semantic":
-                found = semantic_cache.get(key.team, req.model, req, alias.cache.threshold, alias.cache.ttl_s)
-                hit, hit_header = (found[0], f"hit;similarity={found[1]:.3f}") if found else (None, "")
-            else:
-                hit, hit_header = exact_cache.get(key.team, req.model, req, alias.cache.ttl_s), "hit"
+            try:
+                if alias.cache.mode == "semantic":
+                    found = semantic_cache.get(key.team, req.model, req, alias.cache.threshold, alias.cache.ttl_s)
+                    hit, hit_header = (found[0], f"hit;similarity={found[1]:.3f}") if found else (None, "")
+                else:
+                    hit, hit_header = exact_cache.get(key.team, req.model, req, alias.cache.ttl_s), "hit"
+            except Exception as e:  # noqa: BLE001 — a cache is an optimisation: if it breaks, call the model (fail open)
+                ops_log.warning("cache unavailable for %s (%s); calling the model without it", req.model, type(e).__name__)
+                hit, cacheable = None, False
+                cache_headers["x-gatey-cache"] = rec.cache = "unavailable"
             if hit is not None:
                 if limiter:
                     limiter.settle(res, 0)  # no model was called: give back the token estimate
@@ -356,7 +361,10 @@ def create_app(
         if guard is not None and guard.moderate_output:
             await moderate(resp.content)  # a blocked answer was paid for (recorded above) but is never cached
         if cacheable:
-            (semantic_cache if alias.cache.mode == "semantic" else exact_cache).put(key.team, req.model, req, resp)
+            try:
+                (semantic_cache if alias.cache.mode == "semantic" else exact_cache).put(key.team, req.model, req, resp)
+            except Exception as e:  # noqa: BLE001 — failing to store is not a reason to fail the request
+                ops_log.warning("cache unavailable for %s (%s); answer not stored", req.model, type(e).__name__)
         body = to_openai(resp, alias=req.model, response_id=response_id, created=created)
         headers = {**trace_headers(dep.key, attempts), **limit_headers, "x-gatey-cost-usd": f"{cost:.6f}", **cache_headers, **guard_headers()}
         return JSONResponse(body, headers=headers)
