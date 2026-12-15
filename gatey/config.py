@@ -59,12 +59,19 @@ class Auth(BaseModel):
     required: bool = False
 
 
+class Limits(BaseModel):
+    enabled: bool = False
+    default_rpm: int | None = None
+    default_tpm: int | None = None
+
+
 class Config(BaseModel):
     providers: dict[str, ProviderConfig]
     models: dict[str, ModelAlias]
     reliability: Reliability = Reliability()
     state_path: str = "var/gatey.db"
     auth: Auth = Auth()
+    limits: Limits = Limits()
 
 
 def validate(cfg: Config) -> Config:

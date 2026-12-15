@@ -39,3 +39,7 @@ reliability:
 state_path: var/gatey.db
 auth:
   required: true
+
+# Chapter 07: per-key requests and tokens per minute (a key's own --rpm/--tpm, else these defaults; none = unlimited).
+limits:
+  enabled: true

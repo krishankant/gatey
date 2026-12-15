@@ -29,8 +29,9 @@ class ConfigError(Exception):
 class GatewayHTTPError(Exception):
     """An error the gateway returns to its client, in the OpenAI error shape."""
 
-    def __init__(self, status: int, message: str, type: str, code: str | None = None):
+    def __init__(self, status: int, message: str, type: str, code: str | None = None, headers: dict[str, str] | None = None):
         super().__init__(message)
+        self.headers = headers
         self.status = status
         self.message = message
         self.type = type

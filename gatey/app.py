@@ -15,6 +15,7 @@ from gatey.config import Config
 from gatey.dispatch import Dispatcher
 from gatey.errors import ConfigError, GatewayHTTPError, ProviderError
 from gatey.keys import ANONYMOUS, KeyStore, VirtualKey
+from gatey.limits import RateLimiter, estimate_sent, estimate_tokens, settled
 from gatey.providers.base import Provider
 from gatey.router import Router
 from gatey.streaming import sse_events
@@ -46,7 +47,10 @@ def create_app(
     dispatcher = dispatcher or Dispatcher(config, providers, Router(config))
     if config.auth.required and store is None:
         raise ConfigError("auth.required is set, but no state store was given")
+    if config.limits.enabled and store is None:
+        raise ConfigError("limits.enabled is set, but no state store was given")
     keys = KeyStore(store) if store is not None else None
+    limiter = RateLimiter(store, config) if config.limits.enabled else None
 
     def caller(request: Request) -> VirtualKey:
         """Every /v1 route depends on this: the key making the call (anonymous when auth is off)."""
@@ -63,7 +67,7 @@ def create_app(
 
     @app.exception_handler(GatewayHTTPError)
     async def gateway_error(_: Request, exc: GatewayHTTPError) -> JSONResponse:
-        return error_response(exc)
+        return error_response(exc, exc.headers)
 
     @app.exception_handler(ProviderError)
     async def provider_error(_: Request, exc: ProviderError) -> JSONResponse:
@@ -87,13 +91,24 @@ def create_app(
                 raise GatewayHTTPError(404, f"unknown model '{req.model}'. Available: {known}", "invalid_request_error", "model_not_found")
             raise GatewayHTTPError(403, f"this key may not use '{req.model}'. Allowed: {known}", "permission_error", "model_not_allowed")
         response_id, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
+        res = limiter.acquire(key, estimate_tokens(req)) if limiter else None
+        limit_headers = res.headers() if res else {}
         if req.stream:
-            chunks, dep, attempts = await dispatcher.open_stream(req)
+            # settles the reservation if no stream opens; once it does, sse_events' on_done settles it
+            chunks, dep, attempts = await settled(limiter, res, dispatcher.open_stream(req), on_success=False)
+
+            def done(usage, text: str) -> None:
+                if limiter:
+                    limiter.settle(res, usage.total_tokens if usage else estimate_sent(req, text))
+
             include_usage = bool((req.stream_options or {}).get("include_usage"))
-            events = sse_events(chunks, alias=req.model, response_id=response_id, created=created, include_usage=include_usage)
-            return StreamingResponse(events, media_type="text/event-stream", headers=trace_headers(dep.key, attempts))
-        resp, dep, attempts = await dispatcher.complete(req)
+            events = sse_events(
+                chunks, alias=req.model, response_id=response_id, created=created, include_usage=include_usage, on_done=done
+            )
+            headers = {**trace_headers(dep.key, attempts), **limit_headers}
+            return StreamingResponse(events, media_type="text/event-stream", headers=headers)
+        resp, dep, attempts = await settled(limiter, res, dispatcher.complete(req))
         body = to_openai(resp, alias=req.model, response_id=response_id, created=created)
-        return JSONResponse(body, headers=trace_headers(dep.key, attempts))
+        return JSONResponse(body, headers={**trace_headers(dep.key, attempts), **limit_headers})
 
     return app
