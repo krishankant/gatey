@@ -166,6 +166,13 @@ def create_app(
         current().error_code = exc.code or exc.type
         return error_response(exc, exc.headers)
 
+    @app.exception_handler(sqlite3.Error)
+    async def state_error(_: Request, exc: sqlite3.Error) -> JSONResponse:
+        # Without the state store there are no keys, limits or budgets to check: refuse (fail closed).
+        ops_log.error("state store unavailable: %s", type(exc).__name__)
+        current().error_code = "state_unavailable"
+        return error_response(GatewayHTTPError(503, "gatey's state store is unavailable; try again shortly", "api_error", "state_unavailable"))
+
     @app.exception_handler(ProviderError)
     async def provider_error(_: Request, exc: ProviderError) -> JSONResponse:
         current().error_code = f"provider_{exc.status}"

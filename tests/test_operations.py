@@ -148,3 +148,15 @@ def test_readyz_fails_fast_when_the_store_is_locked(env):
     assert took < 1.5
     assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000  # normal requests still wait as before
     assert c.get("/readyz").status_code == 200
+
+
+def test_state_store_down_fails_closed_with_a_clear_503(tmp_path):
+    cfg = write(tmp_path / "gatey.yaml", {"x": dep("echo")}, auth={"required": True})
+    conn = open_store(tmp_path / "g.db")
+    _, secret = KeyStore(conn).create("a", "t")
+    c = TestClient(create_app(load_config(cfg), {"fake": FakeProvider()}, store=conn), raise_server_exceptions=False)
+    conn.close()
+    r = c.post("/v1/chat/completions", headers={"Authorization": f"Bearer {secret}"},
+               json={"model": "x", "messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 503 and r.json()["error"]["code"] == "state_unavailable"
+    assert secret not in r.text
