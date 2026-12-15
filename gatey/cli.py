@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 
 
 def _keys(args) -> None:
@@ -13,7 +14,11 @@ def _keys(args) -> None:
     ks = KeyStore(open_store(load_config(args.config).state_path))
     if args.keys_cmd == "create":
         models = [m.strip() for m in args.models.split(",")] if args.models else None
-        key, secret = ks.create(args.name, args.team, models, args.rpm, args.tpm, args.budget)
+        try:
+            key, secret = ks.create(args.name, args.team, models, args.rpm, args.tpm, args.budget)
+        except ValueError as e:
+            print(f"gatey keys create: {e}", file=sys.stderr)
+            raise SystemExit(2) from None
         print(f"created {key.id}  name={key.name}  team={key.team}")
         print(f"secret: {secret}")
         print("This secret is shown once. Store it now; gatey keeps only its hash.")

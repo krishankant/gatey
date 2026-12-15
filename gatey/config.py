@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal, Mapping
 
 import yaml
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from gatey.errors import ConfigError
 from gatey.providers.base import Provider
@@ -73,8 +73,8 @@ class Budgets(BaseModel):
 
 class Limits(BaseModel):
     enabled: bool = False
-    default_rpm: int | None = None
-    default_tpm: int | None = None
+    default_rpm: int | None = Field(default=None, gt=0)  # None = no limit; 0 is refused, not "unlimited"
+    default_tpm: int | None = Field(default=None, gt=0)
 
 
 class Config(BaseModel):

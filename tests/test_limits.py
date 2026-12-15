@@ -229,3 +229,12 @@ def test_stream_settles_real_usage(app_env):
     ) as r:
         "".join(r.iter_text())
     assert tokens_level(conn, key_.id) > 10_000 - 50  # the estimate (51) was settled to the real, smaller usage
+
+
+def test_config_rejects_zero_default_limits():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        cfg(default_rpm=0)
+    with pytest.raises(ValidationError):
+        cfg(default_tpm=0)

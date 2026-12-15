@@ -60,6 +60,11 @@ class KeyStore:
         daily_budget_usd: float | None = None,
     ) -> tuple[VirtualKey, str]:
         """Returns the key and its secret. The secret is never stored or shown again."""
+        for name_, value in (("rpm", rpm), ("tpm", tpm)):
+            if value is not None and value <= 0:
+                raise ValueError(f"{name_} must be a positive number (leave it out for no limit; revoke a key to block it)")
+        if daily_budget_usd is not None and daily_budget_usd < 0:
+            raise ValueError("budget must be 0 or more (USD per UTC day)")
         secret = "gk-" + secrets.token_urlsafe(32)
         key = VirtualKey("key_" + secrets.token_hex(4), name, team, models, rpm, tpm, daily_budget_usd)
         self.conn.execute(

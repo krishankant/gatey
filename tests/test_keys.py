@@ -54,3 +54,23 @@ def test_cli_create_list_revoke(tmp_path, capsys):
     main(["keys", "revoke", key_id, "--config", str(cfg)])
     main(["keys", "list", "--config", str(cfg)])
     assert "revoked" in capsys.readouterr().out
+
+
+def test_create_rejects_non_positive_limits(tmp_path):
+    import pytest
+
+    ks = store(tmp_path)
+    for bad in ({"rpm": 0}, {"tpm": 0}, {"rpm": -5}, {"daily_budget_usd": -1.0}):
+        with pytest.raises(ValueError):
+            ks.create("a", "t", **bad)
+    assert ks.list() == []
+
+
+def test_cli_create_rpm_zero_is_refused(tmp_path, capsys):
+    import pytest
+
+    cfg = tmp_path / "g.yaml"
+    cfg.write_text(f"state_path: {tmp_path / 'g.db'}\nproviders: {{fake: {{type: fake}}}}\nmodels: {{}}\n")
+    with pytest.raises(SystemExit):
+        main(["keys", "create", "--name", "a", "--team", "t", "--rpm", "0", "--config", str(cfg)])
+    assert "rpm" in capsys.readouterr().err
