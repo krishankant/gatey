@@ -83,6 +83,8 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 
 **Compare by running.** Send the same scenarios through your gateway and a product. On the request path they do the same things under different names; the real differences are where state lives and which decisions are yours. → [14](concepts/14-litellm.md)
 
+**What gatey leaves out: tool calling and MCP.** The model never runs a tool; it asks your app to, over at least two requests, and a gateway has to carry and translate every step. gatey silently drops `tools` and rejects the tool-result step. Products support tool calling, and the larger ones add a separate MCP gateway in front of tool servers: keys, limits and logs for tools. → [14a](concepts/14a-tool-calling-and-mcp.md)
+
 ## The chapters
 
 | # | Chapter | You build | Status |
@@ -103,6 +105,7 @@ Everything runs on a laptop, offline, with no Docker and no paid key.
 | 12 | [The gateway as a risk](concepts/12-gateway-risk.md) | admin API, size cap, log filter, failure modes | ready |
 | 13 | [Running it for real](concepts/13-operations.md) | config reload, readiness, two instances, a wheel | ready |
 | 14 | [Capstone: gatey vs LiteLLM](concepts/14-litellm.md) | the same scenarios through both | ready |
+| 14a | [Tool calling and MCP: what gatey leaves out](concepts/14a-tool-calling-and-mcp.md) | a tool request straight to Ollama vs through gatey (information only, no gateway code) | ready |
 
 Each chapter is tagged in git (`ch00`, `ch01`, …), so `git checkout ch03` shows the code exactly as that chapter describes it.
 

@@ -1,6 +1,6 @@
 # 14 · Capstone: gatey vs LiteLLM
 
-**[← Course plan](../COURSE_PLAN.md)** · **Previous: [13 Running it for real](13-operations.md)**
+**[← Course plan](../COURSE_PLAN.md)** · **Previous: [13 Running it for real](13-operations.md)** · **Next: [14a Tool calling and MCP →](14a-tool-calling-and-mcp.md)**
 
 ---
 

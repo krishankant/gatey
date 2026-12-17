@@ -68,3 +68,4 @@ nav:
       - "12 · The gateway as a risk": concepts/12-gateway-risk.md
       - "13 · Running it for real: reloads, readiness, more than one copy": concepts/13-operations.md
       - "14 · Capstone: gatey vs LiteLLM": concepts/14-litellm.md
+      - "14a · Tool calling and MCP: what gatey leaves out": concepts/14a-tool-calling-and-mcp.md
